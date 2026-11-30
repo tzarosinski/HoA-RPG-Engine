@@ -40,10 +40,10 @@ The engine draws the world and runs the fights. Your game is one short file that
 The starter game already contains this line. It only needs changing if you host your own copy of the engine.
 
 ```js
-import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.0/rpg-engine.js";
+import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.1/rpg-engine.js";
 ```
 
-`@v1.0` pins the version, so games built on it keep working when a newer engine is released.
+`@v1.1` pins the version. Games built on `@v1.0` keep working unchanged, and they can move to `v1.1` by changing only this line.
 
 ## What students change
 
@@ -59,6 +59,52 @@ Each list is plain data. Every name a list can use is in the manual inside `inde
 | `SPAWNS` | Where enemies start |
 | `ITEMS` | Gear and its bonuses |
 | `QUESTS` | Goals, in order, and what each one triggers |
+
+### Abilities are built from tags
+
+An ability is a short list of tags plus a few numbers. Each tag adds one piece of behaviour, and most abilities use two to four.
+
+```js
+{ name: "Fire Bolt", tags: ["bolt", "strike", "burn"], amount: 16, range: 28, cooldown: 2.5, energy: 15, move: "cast" }
+```
+
+| Group | Tag | What it adds |
+|---|---|---|
+| Reach | `melee` | Hits the target straight away |
+| | `bolt` | A ball flies to the target |
+| | `area` | Hits every enemy within `range` of the hero |
+| | `chain` | Jumps on to two more enemies at half strength |
+| Effect | `strike` | Deals damage |
+| | `heal` | Heals the hero |
+| | `shield` | Gives the hero a shield that soaks up damage |
+| | `empower` | The hero deals 50% more damage for a while |
+| | `cure` | Clears status effects on the hero |
+| Status | `burn` | Damage every second |
+| | `slow` | Half speed |
+| | `stun` | Cannot act. A stun also interrupts a boss's warning-circle attack. |
+| | `weaken` | Half damage |
+| | `knockback` | Pushed away from the hero |
+| Movement | `dash` | The hero leaps to the target |
+| | `swap` | The hero and the target trade places |
+| Bonus | `execute` | Extra damage when the target is under 30% health |
+| | `desperate` | Extra damage when the hero is under half health |
+| | `opener` | Extra damage when the target is at full health |
+| | `combo` | Extra damage when the target already has a status effect |
+| Timing | `charge` | Goes off after `chargeSeconds` |
+
+The main numbers are `amount`, `range`, `cooldown` and `energy`. These are optional and override `amount` for one tag: `damage`, `heal`, `shield`, `burn`, `stun`, `seconds`, `bonus`, `push`, `chain`, `chargeSeconds`.
+
+**Palettes.** A class can list the tags it is allowed to use in `palette`. That is what makes a Knight feel different from a Mage. An ability that steps outside its class's palette still works, and a note appears on screen.
+
+**Custom abilities.** Give an ability a tag such as `"single"` and decide what it does in a rule:
+
+```js
+game.on("ability", (ability, enemy) => {
+  if (ability.name === "Mark") game.affect(enemy, "weaken", 5);
+});
+```
+
+**Enemy attacks.** Add `inflicts: "burn"` (or `"slow"`, `"stun"`, `"weaken"`) to an enemy type and its attacks do that to the hero.
 
 ### Rules
 
@@ -89,11 +135,14 @@ Tools a rule can use:
 | `game.hero` | The hero: `.health`, `.energy`, `.lift`, `.alive`, `.group.position` |
 | `game.enemies`, `game.target` | Every enemy, and the one currently targeted |
 | `game.time`, `game.defeated` | Seconds played, and enemies beaten |
-| `game.say(text, seconds)` | Show a message |
+| `game.say(text, seconds)` | Show a message. Messages take turns, so one never hides another. |
+| `game.alert(text, seconds)`, `game.hint(text)` | Show a message right now, or a small note under it |
 | `game.corner(text)` | Replace the text in the top-right corner |
 | `game.spawnEnemy(type, x, z)` | Add an enemy |
 | `game.damageEnemy(enemy, amount)` | Hurt an enemy |
 | `game.damageHero(amount)`, `game.healHero(amount)` | Hurt or heal the hero |
+| `game.shieldHero(amount, seconds)` | Give the hero a shield |
+| `game.affect(who, "stun", seconds)` | Put a status effect on an enemy or the hero |
 | `game.giveItem(id)` | Put an item in the bag |
 | `game.addProp(name, x, z, scale)` | Place a prop, such as `"coin"` or `"chest"` |
 | `game.remove(thing)` | Take a prop or enemy out of the world |
@@ -111,6 +160,16 @@ Add a fifth class called Ranger that uses the Rogue file, wears 1H_Crossbow, and
 
 ```
 Add a tougher enemy type called Bone Captain that uses the Skeleton_Warrior model and holds Skeleton_Axe. Put two on the map. Change nothing else.
+```
+
+Design an ability from tags:
+
+```
+Give the Knight a fifth ability called Shield Slam that uses the tags melee, strike and knockback. Keep it inside the Knight's palette. Change nothing else.
+```
+
+```
+Give the Mage an ability called Mark with only the tag single, and add a rule so that Mark weakens the target for 5 seconds. Change nothing else.
 ```
 
 Add a rule:
@@ -134,10 +193,12 @@ Add a healing potion on the Q key that heals 30 and can be used once every 20 se
 | A blank screen | The engine address is wrong | Open the address in a browser. You should see code. |
 | "... did not load" | A name in a list is misspelt | Compare it with the manual inside `index.html`. |
 | "Your ... rule has a mistake" | A rule has an error. The game keeps running. | Copy the message to the AI and ask it to fix that rule. |
+| "... has a tag the engine does not know" | A tag is misspelt | Compare it with the tag table above. |
+| "... is outside the ... palette" | An ability uses a tag its class does not list | Add the tag to the palette, or pick a different tag. |
 
 ## What the engine cannot do from the game file
 
-The AI helper cannot see or change the engine. A new kind of ability beyond melee, bolt, area and heal, or a change to how enemies think, needs a new engine version.
+The AI helper cannot see or change the engine. A change to how enemies think, or a brand-new status effect, needs a new engine version. A new ability usually does not: combine tags, or write a custom one with a rule.
 
 ## Credits and licenses
 
@@ -147,4 +208,5 @@ The AI helper cannot see or change the engine. A new kind of ability beyond mele
 
 ## Versions
 
+- **v1.1**: abilities built from tags, status effects (burn, slow, stun, weaken, knockback), shields, class palettes, custom abilities, enemy attacks that inflict effects, and messages that take turns. Games written for v1.0 run unchanged.
 - **v1.0**: class picker, four classes, enemies that chase, leash and respawn, loot chests, bag and visible gear, quests, a boss attack with a warning circle, and the rules API.

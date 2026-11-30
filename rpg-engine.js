@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RPG ENGINE  v1.0
+   RPG ENGINE  v1.1
    A small 3D adventure engine for classroom games that are built to be remixed.
    The game itself (classes, enemies, items, quests) lives in the page that
    imports this file. This file is the part nobody needs to rewrite.
@@ -18,7 +18,7 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { ImprovedNoise } from "three/addons/math/ImprovedNoise.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 
-export const VERSION = "1.0";
+export const VERSION = "1.1";
 
 // ---- Where the 3D files live. Everything is asked for by name, never by address ----
 const PACKS = {
@@ -68,6 +68,8 @@ const STYLE = `
   .bar span { position: relative; display: block; text-align: center; font-size: 11px; line-height: 14px; }
   #energyBar { background: #3b9fe6; }
   #message { position: absolute; top: 27%; left: 0; right: 0; text-align: center; font-size: 20px; font-weight: bold; }
+  #note { position: absolute; top: calc(27% + 30px); left: 0; right: 0; text-align: center; font-size: 15px; color: #ffe9a8; }
+  #heroStatus { margin-top: 4px; font-size: 12px; color: #cfe8ff; min-height: 14px; }
   #bottom { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font-size: 12px; }
   #hotbar { display: inline-flex; gap: 8px; margin-bottom: 6px; pointer-events: auto; }
   .ability { position: relative; width: 100px; height: 58px; padding: 6px; border: 2px solid #b9a269; border-radius: 6px; background: #26302c; color: #fff; font: inherit; cursor: pointer; overflow: hidden; }
@@ -82,6 +84,7 @@ const STYLE = `
   #overlay { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; padding: 30px; background: #101a20cc; font-size: 28px; font-weight: bold; text-align: center; }
   .nameplate { width: 120px; text-align: center; font-size: 12px; font-weight: bold; text-shadow: 1px 1px 2px #000; }
   .nameplate i { display: block; height: 6px; margin-top: 2px; border: 1px solid #000; background: #df3e3e; }
+  .nameplate small { display: block; font-weight: normal; color: #ffe9a8; }
   .float { font-size: 19px; font-weight: bold; text-shadow: 2px 2px 2px #000; white-space: nowrap; }
 `;
 const HUD = `
@@ -89,10 +92,12 @@ const HUD = `
   <div id="heroFrame" class="frame"><b id="heroName"></b>
     <div class="bar"><i id="healthBar"></i><span id="healthText"></span></div>
     <div class="bar"><i id="energyBar"></i><span id="energyText"></span></div>
+    <div id="heroStatus"></div>
   </div>
   <div id="targetFrame" class="frame" hidden><b id="targetName"></b><div class="bar"><i id="targetBar"></i><span id="targetText"></span></div></div>
   <div id="corner" class="frame"></div>
   <div id="message"></div>
+  <div id="note"></div>
   <div id="bottom"><div id="hotbar"></div><div id="hint">Click the game first · WASD move · Drag mouse to look · Wheel zoom · Click or Tab to target · Number keys for abilities</div></div>
   <button id="bagButton" hidden>Bag (I)</button>
   <div id="bag" hidden><b>Wearing</b> <small>(click to take off)</small><div id="gearBox"></div><b>Bag</b> <small>(click to put on)</small><div id="bagBox"></div><div id="stats"></div></div>
@@ -190,7 +195,7 @@ export function startGame(game = {}) {
 
   // ---- Game state ----
   let hero = null, ME = null, target = null;
-  let T = 0, defeated = 0, questIndex = 0, questCount = 0, gotFirstDrop = false, messageUntil = 0, cornerIsMine = false;
+  let T = 0, defeated = 0, questIndex = 0, questCount = 0, gotFirstDrop = false, cornerIsMine = false;
   const enemies = [], effects = [], keys = {};
   let camYaw = 0, camPitch = 0.42, camDistance = 12;
 
@@ -248,10 +253,29 @@ export function startGame(game = {}) {
     return false;
   }
 
+  // ---- Status effects: burn, slow, stun, weaken. They work on enemies and on the hero ----
+  const STATUS_WORDS = { burn: "burning", slow: "slowed", stun: "stunned", weaken: "weakened" };
+  function affect(who, name, seconds = 3, amount = 2) {
+    if (!who || !STATUS_WORDS[name] || who.alive === false) return;
+    who.status = who.status || {};
+    who.status[name] = { until: T + seconds, amount, nextTick: T + 1 };
+    if (name === "stun" && who.pound) endPound(who, false);          // a stun interrupts a boss's wind-up
+    if (who !== hero && who.state === "idle") wake(who);
+  }
+  const has = (who, name) => !!(who && who.status && who.status[name] && who.status[name].until > T);
+  const statusText = who => Object.keys(STATUS_WORDS).filter(name => has(who, name)).map(name => STATUS_WORDS[name]).join(" · ");
+  function tickBurn(who, hurt) {                                      // burning hurts once a second
+    const burn = who.status && who.status.burn;
+    if (!burn || T < burn.nextTick || burn.nextTick > burn.until + 0.001) return;     // one tick for each second it lasts
+    burn.nextTick += 1;
+    hurt(Math.max(1, Math.round(burn.amount)));
+  }
+
   // ---- The hero ----
   function makeHero() {
     hero = makeActor(ME.file, 1, null);
     Object.assign(hero, { health: ME.health, energy: ME.energy, lift: 0, lastHit: -99, respawnAt: 0, cooldowns: ME.abilities.map(() => 0),
+      shield: 0, shieldUntil: 0, empowerUntil: 0, charging: null, status: {},
       bag: [], gear: { weapon: null, offhand: null, head: null, back: null } });
     hero.group.position.set(0, heightAt(0, 0), 0);
     for (const part of hero.parts) part.mesh.visible = (ME.wears || []).includes(part.mesh.name);
@@ -263,21 +287,24 @@ export function startGame(game = {}) {
     const pos = hero.group.position;
     if (!hero.alive) {
       if (T < hero.respawnAt) return;
-      hero.alive = true; hero.health = maxHealth(); hero.energy = ME.energy; hero.lift = 0;
+      hero.alive = true; hero.health = maxHealth(); hero.energy = ME.energy; hero.lift = 0; hero.status = {}; hero.shield = 0; hero.empowerUntil = 0;
       pos.set(0, heightAt(0, 0), 0);
       play(hero, "idle"); $("overlay").hidden = true; say("You are back on your feet.");
       return;
     }
-    const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
+    tickBurn(hero, amount => damageHero(amount));
+    if (!hero.alive) return;
+    if (hero.shield > 0 && T > hero.shieldUntil) hero.shield = 0;
+    const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), stunned = has(hero, "stun");
     let mx = 0, mz = 0;
-    if (keys.KeyW) { mx += fx; mz += fz; }
-    if (keys.KeyS) { mx -= fx; mz -= fz; }
-    if (keys.KeyD) { mx -= fz; mz += fx; }
-    if (keys.KeyA) { mx += fz; mz -= fx; }
-    const length = Math.hypot(mx, mz), edge = CONFIG.mapSize / 2 - 2;
+    if (keys.KeyW && !stunned) { mx += fx; mz += fz; }
+    if (keys.KeyS && !stunned) { mx -= fx; mz -= fz; }
+    if (keys.KeyD && !stunned) { mx -= fz; mz += fx; }
+    if (keys.KeyA && !stunned) { mx += fz; mz -= fx; }
+    const length = Math.hypot(mx, mz), edge = CONFIG.mapSize / 2 - 2, speed = ME.speed * (has(hero, "slow") ? 0.5 : 1);
     if (length > 0) {
-      pos.x = THREE.MathUtils.clamp(pos.x + mx / length * ME.speed * dt, -edge, edge);
-      pos.z = THREE.MathUtils.clamp(pos.z + mz / length * ME.speed * dt, -edge, edge);
+      pos.x = THREE.MathUtils.clamp(pos.x + mx / length * speed * dt, -edge, edge);
+      pos.z = THREE.MathUtils.clamp(pos.z + mz / length * speed * dt, -edge, edge);
       face(hero, mx, mz);
       if (!hero.acting) play(hero, "run");
     } else if (!hero.acting) play(hero, "idle");
@@ -287,7 +314,10 @@ export function startGame(game = {}) {
   }
   function damageHero(amount) {
     if (!hero || !hero.alive) return;
-    const hurt = Math.max(1, Math.round(amount - gearBonus("armor")));
+    let hurt = Math.max(1, Math.round(amount - gearBonus("armor")));
+    const blocked = Math.min(hero.shield, hurt);                    // a shield soaks up damage first
+    hero.shield -= blocked; hurt -= blocked;
+    if (hurt === 0) { floatText(hero, "blocked", "#9fd8ff"); return; }
     hero.health = Math.max(0, hero.health - hurt);
     hero.lastHit = T;
     floatText(hero, "-" + hurt, "#ff9a9a");
@@ -303,6 +333,11 @@ export function startGame(game = {}) {
     hero.health = Math.min(maxHealth(), hero.health + amount);
     floatText(hero, "+" + amount, "#8dff98");
   }
+  function shieldHero(amount, seconds = 8) {
+    if (!hero || !hero.alive) return;
+    hero.shield += amount; hero.shieldUntil = T + seconds;
+    floatText(hero, "+" + amount + " shield", "#9fd8ff");
+  }
 
   // ---- Enemies. Each is always in one state: "idle", "chase", "home" or "dead" ----
   async function spawnEnemy(typeKey, x, z, withBeacon) {
@@ -317,9 +352,9 @@ export function startGame(game = {}) {
     for (const hand in hands) hold(enemy, hand, hands[hand]);
     const plate = document.createElement("div");
     plate.className = "nameplate";
-    plate.innerHTML = "<div></div><i></i>";
+    plate.innerHTML = "<div></div><i></i><small></small>";
     plate.firstChild.textContent = type.name;
-    enemy.bar = plate.lastChild;
+    enemy.bar = plate.children[1]; enemy.statusLine = plate.lastChild;
     enemy.label = new CSS2DObject(plate);
     enemy.label.position.y = enemy.height / enemy.size + 0.5;
     enemy.group.add(enemy.label);
@@ -360,14 +395,18 @@ export function startGame(game = {}) {
       const deadFor = T - enemy.diedAt;
       if (deadFor > 3) enemy.group.visible = false;
       if (type.respawn && deadFor > type.respawn) {
-        enemy.state = "idle"; enemy.alive = true; enemy.health = type.health;
+        enemy.state = "idle"; enemy.alive = true; enemy.health = type.health; enemy.status = {};
         pos.copy(enemy.home); enemy.group.visible = true;
         if (enemy.actions.rise) play(enemy, "rise", true); else play(enemy, "idle");
       }
       return;
     }
-    const toHero = flat(pos, hero.group.position);
+    tickBurn(enemy, amount => damageEnemy(enemy, amount));
+    if (enemy.state === "dead") return;
+    enemy.statusLine.textContent = statusText(enemy);
+    const toHero = flat(pos, hero.group.position), pace = has(enemy, "slow") ? 0.5 : 1;
     enemy.label.visible = toHero < 45;
+    if (has(enemy, "stun")) { if (!enemy.acting) play(enemy, "idle"); return; }      // stunned: lose your turn
     if (enemy.state === "idle") {
       if (hero.alive && toHero < (type.wakeRange || 12)) wake(enemy);
       else if (!enemy.acting) play(enemy, "idle");
@@ -378,7 +417,7 @@ export function startGame(game = {}) {
       endPound(enemy, false);
     }
     if (enemy.state === "home") {
-      if (walkToward(enemy, enemy.home, type.speed, dt)) { enemy.state = "idle"; enemy.health = type.health; }
+      if (walkToward(enemy, enemy.home, type.speed * pace, dt)) { enemy.state = "idle"; enemy.health = type.health; }
       return;
     }
     if (type.pound) {
@@ -387,9 +426,13 @@ export function startGame(game = {}) {
     }
     if (toHero <= (type.attackRange || 2.5)) {
       face(enemy, hero.group.position.x - pos.x, hero.group.position.z - pos.z);
-      if (T >= enemy.nextAttack) { enemy.nextAttack = T + (type.attackEvery || 2); play(enemy, "attack", true); damageHero(type.damage); }
-      else if (!enemy.acting) play(enemy, "idle");
-    } else walkToward(enemy, hero.group.position, type.speed, dt);
+      if (T >= enemy.nextAttack) {
+        enemy.nextAttack = T + (type.attackEvery || 2) / pace;
+        play(enemy, "attack", true);
+        damageHero(type.damage * (has(enemy, "weaken") ? 0.5 : 1));
+        for (const name of [].concat(type.inflicts || [])) affect(hero, name, type.seconds || 3, type.burn || 2);   // attacks can burn, slow, stun or weaken
+      } else if (!enemy.acting) play(enemy, "idle");
+    } else walkToward(enemy, hero.group.position, type.speed * pace, dt);
   }
   // A boss attack with a warning: a red circle appears, then everyone still inside is hit.
   function startPound(enemy) {
@@ -400,7 +443,7 @@ export function startGame(game = {}) {
     scene.add(circle);
     enemy.pound = { landsAt: T + pound.warning, spot, circle };
     play(enemy, "warn", true);
-    say("Get out of the red circle!", pound.warning);
+    alert("Get out of the red circle!", pound.warning);
   }
   function endPound(enemy, lands) {
     if (!enemy.pound) return;
@@ -427,43 +470,131 @@ export function startGame(game = {}) {
   function nextTarget() {
     const near = enemies.filter(e => e.state !== "dead" && flat(e.group.position, hero.group.position) <= 40)
       .sort((a, b) => flat(a.group.position, hero.group.position) - flat(b.group.position, hero.group.position));
-    if (near.length) setTarget(near[(near.indexOf(target) + 1) % near.length]); else say("No enemy nearby");
+    if (near.length) setTarget(near[(near.indexOf(target) + 1) % near.length]); else hint("No enemy nearby");
   }
 
-  // ---- Abilities ----
+  // ---- Abilities are built from tags. Each tag adds one piece of behaviour ----
+  const TAGS = ["melee", "bolt", "single", "area", "self", "chain", "strike", "heal", "shield", "empower", "cure",
+    "burn", "slow", "stun", "weaken", "knockback", "dash", "swap", "execute", "desperate", "opener", "combo", "charge"];
+  const OLD_TYPES = { melee: ["melee", "single", "strike"], bolt: ["bolt", "single", "strike"], area: ["area", "strike"], heal: ["self", "heal"] };
+  const NEEDS_TARGET = ["single", "melee", "bolt", "chain", "strike", "burn", "slow", "stun", "weaken", "knockback", "dash", "swap"];
+  function checkAbilities(cls) {
+    for (const ability of cls.abilities) {
+      ability.tags = ability.tags || OLD_TYPES[ability.type] || [];
+      for (const tag of ability.tags) {
+        if (!TAGS.includes(tag)) say(`${ability.name} has a tag the engine does not know: "${tag}"`, 6);
+        else if (cls.palette && !cls.palette.includes(tag)) say(`${ability.name} uses "${tag}", which is outside the ${cls.name} palette`, 6);
+      }
+    }
+  }
   function useAbility(index) {
     const ability = hero && ME.abilities[index];
     if (!ability || !hero.alive) return;
-    if (T < hero.cooldowns[index]) return say(ability.name + " is not ready yet");
-    if (hero.energy < (ability.energy || 0)) return say("Not enough energy");
-    const pos = hero.group.position, power = ability.amount + gearBonus("damage");
-    if (ability.type === "melee" || ability.type === "bolt") {
-      if (!target) return say("No target. Click an enemy or press Tab.");
-      if (flat(pos, target.group.position) > ability.range) return say("Too far away");
+    if (has(hero, "stun")) return hint("You are stunned");
+    if (hero.charging) return hint("Still charging " + hero.charging);
+    if (T < hero.cooldowns[index]) return hint(ability.name + " is not ready yet");
+    if (hero.energy < (ability.energy || 0)) return hint("Not enough energy");
+    const tags = ability.tags, pos = hero.group.position;
+    const aimed = !tags.includes("area") && tags.some(tag => NEEDS_TARGET.includes(tag));
+    if (aimed) {
+      if (!target) return hint("No target. Click an enemy or press Tab.");
+      if (flat(pos, target.group.position) > (ability.range || 3)) return hint("Too far away");
       face(hero, target.group.position.x - pos.x, target.group.position.z - pos.z);
     }
     hero.energy -= ability.energy || 0;
-    hero.cooldowns[index] = T + ability.cooldown;
+    hero.cooldowns[index] = T + (ability.cooldown || 0);
     play(hero, ability.move || "attack", true);
-    const struck = target;
-    if (ability.type === "melee") damageEnemy(target, power);
-    if (ability.type === "bolt") shootBolt(target, power, ability.color || 0xffffff);
-    if (ability.type === "area") {
-      ringEffect(pos, ability.range, ability.color || 0xffffff);
-      for (const enemy of [...enemies]) if (enemy.state !== "dead" && flat(pos, enemy.group.position) <= ability.range) damageEnemy(enemy, power);
-    }
-    if (ability.type === "heal") healHero(ability.amount);
-    emit("ability", ability, struck);
+    const aim = aimed ? target : null;
+    if (!tags.includes("charge")) return resolve(ability, aim);
+    hero.charging = ability.name;                                  // a charged ability goes off after a wait
+    let wait = ability.chargeSeconds || 1.5;
+    hint("Charging " + ability.name + "...");
+    effects.push(dt => {
+      wait -= dt;
+      if (wait > 0 && hero.alive) return false;
+      hero.charging = null;
+      if (hero.alive) resolve(ability, aim);
+      return true;
+    });
   }
-  function shootBolt(enemy, power, color) {
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8), new THREE.MeshBasicMaterial({ color }));
-    ball.position.copy(hero.group.position); ball.position.y += 1.4;
+  function resolve(ability, aim) {
+    const tags = ability.tags, pos = hero.group.position, amount = ability.amount || 0, reach = ability.range || 3;
+    // what happens to the hero
+    if (tags.includes("heal")) healHero(ability.heal ?? amount);
+    if (tags.includes("shield")) shieldHero(ability.shield ?? amount, ability.seconds ?? 8);
+    if (tags.includes("empower")) { hero.empowerUntil = T + (ability.seconds ?? 6); floatText(hero, "empowered", "#ffd27a"); }
+    if (tags.includes("cure")) { hero.status = {}; floatText(hero, "cured", "#8dff98"); }
+    // what happens to enemies
+    if (tags.includes("area")) {
+      ringEffect(pos, reach, ability.color);
+      for (const enemy of [...enemies]) if (enemy.state !== "dead" && flat(pos, enemy.group.position) <= reach) hit(enemy, ability, 1);
+    } else if (aim && aim.state !== "dead") {
+      if (tags.includes("swap")) {                                 // trade places with the target
+        const a = pos, b = aim.group.position, ax = a.x, az = a.z;
+        ringEffect(a, 2, ability.color); ringEffect(b, 2, ability.color);
+        a.x = b.x; a.z = b.z; b.x = ax; b.z = az; b.y = heightAt(b.x, b.z);
+      }
+      if (tags.includes("dash")) slide(hero, aim.group.position, flat(pos, aim.group.position) - 2);
+      const jumps = tags.includes("chain") ? (ability.chain ?? 2) : 0;
+      if (tags.includes("bolt")) launch(hero, aim, ability, 1, jumps, [aim]);
+      else { hit(aim, ability, 1); if (jumps) chainOn(aim, ability, 0.5, jumps, [aim]); }
+    }
+    emit("ability", ability, aim);
+  }
+  // One enemy takes one ability: damage first, then any status effects, then a push.
+  function hit(enemy, ability, scale) {
+    if (enemy.state === "dead") return;
+    const tags = ability.tags, amount = ability.amount || 0, seconds = ability.seconds ?? 3;
+    if (tags.includes("strike")) {
+      let damage = (ability.damage ?? amount) + gearBonus("damage");
+      const bonus = ability.bonus ?? Math.round(amount / 2);
+      if (tags.includes("execute") && enemy.health < enemy.type.health * 0.3) damage += bonus;       // target nearly beaten
+      if (tags.includes("desperate") && hero.health < maxHealth() / 2) damage += bonus;              // hero badly hurt
+      if (tags.includes("opener") && enemy.health >= enemy.type.health) damage += bonus;             // target untouched
+      if (tags.includes("combo") && statusText(enemy)) damage += bonus;                              // target already has a status effect
+      if (T < hero.empowerUntil) damage *= 1.5;
+      if (has(hero, "weaken")) damage *= 0.5;
+      damageEnemy(enemy, Math.max(1, Math.round(damage * scale)));
+    }
+    if (enemy.state === "dead") return;
+    if (tags.includes("burn")) affect(enemy, "burn", seconds, ability.burn ?? Math.max(1, Math.round(amount / 4)));
+    if (tags.includes("slow")) affect(enemy, "slow", seconds);
+    if (tags.includes("weaken")) affect(enemy, "weaken", seconds);
+    if (tags.includes("stun")) affect(enemy, "stun", ability.stun ?? 2);
+    if (tags.includes("knockback")) slide(enemy, hero.group.position, -(ability.push ?? 5));
+    if (enemy.state === "idle") wake(enemy);
+  }
+  // A ball flies from one character to an enemy, hits, and may jump on to others.
+  function launch(from, enemy, ability, scale, jumps, seen) {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.25 * Math.sqrt(scale), 12, 8), new THREE.MeshBasicMaterial({ color: ability.color || 0xffffff }));
+    ball.position.copy(from.group.position); ball.position.y += from.height * 0.6;
     scene.add(ball);
     effects.push(dt => {
       const aim = enemy.group.position.clone(); aim.y += enemy.height / 2;
       const gap = aim.sub(ball.position), step = 30 * dt;
       if (enemy.state !== "dead" && gap.length() > step) { ball.position.addScaledVector(gap.normalize(), step); return false; }
-      damageEnemy(enemy, power); ball.removeFromParent(); return true;
+      ball.removeFromParent();
+      hit(enemy, ability, scale);
+      if (jumps) chainOn(enemy, ability, scale * 0.5, jumps, seen);
+      return true;
+    });
+  }
+  function chainOn(from, ability, scale, jumps, seen) {            // jump to the nearest enemy not hit yet, at half strength
+    const next = enemies.filter(e => e.state !== "dead" && !seen.includes(e) && flat(e.group.position, from.group.position) <= 8)
+      .sort((a, b) => flat(a.group.position, from.group.position) - flat(b.group.position, from.group.position))[0];
+    if (next) { seen.push(next); launch(from, next, ability, scale, jumps - 1, seen); }
+  }
+  // Slide a character toward a place (or away from it, with a negative distance). Used for dash and knockback.
+  function slide(actor, toward, distance) {
+    const pos = actor.group.position, dx = toward.x - pos.x, dz = toward.z - pos.z, gap = Math.hypot(dx, dz) || 1;
+    const way = Math.sign(distance), edge = CONFIG.mapSize / 2 - 2;
+    let left = Math.abs(distance);
+    effects.push(dt => {
+      const step = Math.min(left, 40 * dt); left -= step;
+      pos.x = THREE.MathUtils.clamp(pos.x + dx / gap * step * way, -edge, edge);
+      pos.z = THREE.MathUtils.clamp(pos.z + dz / gap * step * way, -edge, edge);
+      if (actor !== hero) pos.y = heightAt(pos.x, pos.z);
+      return left <= 0 || actor.alive === false;
     });
   }
 
@@ -523,7 +654,7 @@ export function startGame(game = {}) {
       age += dt; chest.rotation.y = age * 1.2;
       if (age > 60) { chest.removeFromParent(); return true; }
       if (!hero.alive || flat(hero.group.position, chest.position) > 2) return false;
-      if (hero.bag.length >= CONFIG.bagSize) { if (T > nextNag) { say("Your bag is full"); nextNag = T + 2; } return false; }
+      if (hero.bag.length >= CONFIG.bagSize) { if (T > nextNag) { hint("Your bag is full"); nextNag = T + 2; } return false; }
       chest.removeFromParent(); giveItem(id); return true;
     });
   }
@@ -601,8 +732,26 @@ export function startGame(game = {}) {
   }
   function corner(text) { cornerIsMine = true; $("corner").textContent = text; }      // your rules can take over the corner text
 
-  // ---- Messages and the on-screen display ----
-  function say(text, seconds = 1.5) { $("message").textContent = text; messageUntil = T + seconds; }
+  // ---- Messages take turns. say() waits its turn, alert() shows right now, hint() is a small second line ----
+  const waiting = [];
+  let showing = null, hintUntil = 0;
+  function show(message) { showing = message; message.until = T + message.seconds; $("message").textContent = message.text; }
+  function say(text, seconds = 1.5) {
+    text = String(text);
+    if ((showing && showing.text === text) || waiting.some(message => message.text === text)) return;
+    waiting.push({ text, seconds });
+    if (waiting.length > 5) waiting.shift();
+  }
+  function alert(text, seconds = 2) {
+    if (showing && showing.until - T > 0.5) waiting.unshift({ text: showing.text, seconds: showing.until - T });   // the interrupted message comes back after
+    show({ text: String(text), seconds });
+  }
+  function hint(text) { $("note").textContent = String(text); hintUntil = T + 1.4; }
+  function updateMessages() {
+    if (showing && T >= showing.until) { showing = null; $("message").textContent = ""; }
+    if (!showing && waiting.length) show(waiting.shift());
+    if (hintUntil && T >= hintUntil) { hintUntil = 0; $("note").textContent = ""; }
+  }
   function buildHud() {
     $("heroName").textContent = ME.name;
     ME.abilities.forEach((ability, index) => {
@@ -629,7 +778,8 @@ export function startGame(game = {}) {
       targetRing.position.set(at.x, at.y + 0.15, at.z);
     }
     ME.abilities.forEach((ability, index) => { ability.cover.style.height = Math.max(0, (hero.cooldowns[index] - T) / ability.cooldown * 100) + "%"; });
-    if (T > messageUntil) $("message").textContent = "";
+    $("heroStatus").textContent = [hero.shield > 0 && "Shield " + Math.ceil(hero.shield), T < hero.empowerUntil && "empowered", hero.charging && "charging", statusText(hero)].filter(Boolean).join(" · ");
+    updateMessages();
   }
 
   // ---- Camera: it circles the hero ----
@@ -703,6 +853,7 @@ export function startGame(game = {}) {
       const props = Object.values(ITEMS).map(item => item.hold).filter(Boolean);
       if (hasItems) props.push("chest");
       await Promise.all([load(ME.file, characterUrl(ME.file)), ...Object.values(ENEMY_TYPES).map(loadEnemyType), ...props.map(name => load(name, propUrl(name)))]);
+      checkAbilities(ME);
       makeHero();
       await Promise.all(SPAWNS.map(spawn => spawnEnemy(spawn[0], spawn[1], spawn[2], false)));
       buildHud();
@@ -731,8 +882,9 @@ export function startGame(game = {}) {
     on(name, rule) { (listeners[name] = listeners[name] || []).push(rule); return api; },
     get hero() { return hero; }, get me() { return ME; }, get target() { return target; }, get time() { return T; },
     get defeated() { return defeated; }, get quest() { return [questIndex, questCount]; }, get keys() { return keys; },
-    say, corner, heightAt, distance: (a, b) => flat(place(a), place(b)),
-    spawnEnemy: (typeKey, x, z) => spawnEnemy(typeKey, x, z, false), damageEnemy, damageHero, healHero, giveItem, equip, unequip, useAbility, setTarget,
+    get messages() { return [showing && showing.text, ...waiting.map(message => message.text)].filter(Boolean); },
+    say, alert, hint, corner, heightAt, distance: (a, b) => flat(place(a), place(b)),
+    spawnEnemy: (typeKey, x, z) => spawnEnemy(typeKey, x, z, false), damageEnemy, damageHero, healHero, shieldHero, affect, has, giveItem, equip, unequip, useAbility, setTarget,
     addProp, remove: thing => thing && (thing.group || thing).removeFromParent(), ring: ringEffect, floatText,
     playMove: (move, once = true) => hero && play(hero, move, once),
   };

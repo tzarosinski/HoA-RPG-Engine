@@ -20,7 +20,17 @@
 
    THE ENGINE'S MANUAL (for you, and for the AI helping you)
    Lists it reads:  CONFIG  CLASSES  ENEMY_TYPES  SPAWNS  ITEMS  QUESTS
-   Ability types:   "melee"  "bolt"  "area"  "heal"
+   ABILITIES are built from TAGS. Mix 2 to 4. Main numbers: amount, range, cooldown, energy.
+     Reach:    melee (hits the target now)   bolt (a ball flies to it)   area (everyone within range)   chain (jumps on to 2 more at half strength)
+     Effect:   strike (damage)   heal   shield (soaks up damage)   empower (you deal +50% for a while)   cure (clears effects on you)
+     Status:   burn (damage each second)   slow (half speed)   stun (cannot act)   weaken (half damage)   knockback (pushed away)
+     Movement: dash (leap to the target)   swap (trade places with it)
+     Bonus:    execute (target under 30% health)   desperate (you under half health)   opener (target at full health)   combo (target has a status)
+     Timing:   charge (goes off after chargeSeconds)
+     Extra numbers, all optional:  damage heal shield burn stun seconds bonus push chain chargeSeconds
+     Palette:  a class can list the tags it is allowed. An ability that steps outside it gets a note on screen.
+     Custom:   give an ability tags like ["single"] and decide what it does in an "ability" rule.
+   Enemy attacks can do it too:  inflicts: "burn"  (or "slow", "stun", "weaken") on an enemy type.
    Ability moves:   chop stab slice spin throw shoot cast raise heal cheer block kick jump
    Class files:     Knight  Mage  Barbarian  Rogue  Rogue_Hooded
    Parts to wear:   Knight: 1H_Sword 2H_Sword Round_Shield Badge_Shield Rectangle_Shield Spike_Shield Knight_Helmet Knight_Cape
@@ -38,12 +48,13 @@
      "fall" ()   "loot" (itemId)   "quest" (quest)   "ability" (ability, enemy)
    Tools:  game.hero (.health .energy .lift .alive .group.position)   game.enemies   game.target   game.time   game.defeated
      game.say(text, seconds)   game.corner(text)   game.spawnEnemy(type, x, z)   game.damageEnemy(enemy, amount)
-     game.damageHero(amount)   game.healHero(amount)   game.giveItem(id)   game.addProp(name, x, z, scale)   game.remove(thing)
+     game.damageHero(amount)   game.healHero(amount)   game.shieldHero(amount, seconds)   game.affect(who, "stun", seconds)
+     game.alert(text, seconds)   game.hint(text)   game.giveItem(id)   game.addProp(name, x, z, scale)   game.remove(thing)
      game.distance(a, b)   game.heightAt(x, z)   game.ring(place, radius, color)   game.floatText(place, text, color)
      game.playMove(move)   game.keys   game.THREE   game.scene
    ========================================================================== */
 
-import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.0/rpg-engine.js";
+import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.1/rpg-engine.js";
 
 // The world.
 const CONFIG = {
@@ -57,44 +68,51 @@ const CONFIG = {
 };
 
 // Classes. The player picks one at the start. wears: the parts that class shows.
+// palette: the tags this class is allowed to use. It is what makes each class feel different.
 // Abilities appear on the hotbar in order (keys 1, 2, 3 ...).
 const CLASSES = {
-  knight: { name: "Knight", about: "Tough, fights up close", file: "Knight", health: 120, energy: 80, speed: 6.5,
+  knight: { name: "Knight", about: "Tough, holds the line", file: "Knight", health: 120, energy: 80, speed: 6.5,
     wears: ["1H_Sword", "Round_Shield"],
+    palette: ["melee", "area", "single", "self", "strike", "shield", "heal", "stun", "knockback", "dash", "desperate"],
     abilities: [
-      { name: "Strike",      type: "melee", amount: 12, range: 3,  cooldown: 1.5, energy: 0,  move: "chop" },
-      { name: "Hurl",        type: "bolt",  amount: 14, range: 14, cooldown: 5,   energy: 15, move: "throw", color: 0xcfd8e3 },
-      { name: "Whirl",       type: "area",  amount: 15, range: 6,  cooldown: 8,   energy: 30, move: "spin",  color: 0xffe08a },
-      { name: "Second Wind", type: "heal",  amount: 35, range: 0,  cooldown: 12,  energy: 25, move: "cheer" },
+      { name: "Strike",        tags: ["melee", "strike"],              amount: 12, range: 3,  cooldown: 1.5, energy: 0,  move: "chop" },
+      { name: "Charge",        tags: ["dash", "strike", "stun"],       amount: 8,  range: 14, cooldown: 8,   energy: 15, move: "chop", stun: 1.5 },
+      { name: "Whirl",         tags: ["area", "strike", "knockback"],  amount: 15, range: 6,  cooldown: 8,   energy: 30, move: "spin", color: 0xffe08a },
+      { name: "Hold the Line", tags: ["self", "shield", "heal"],       shield: 25, heal: 15,  cooldown: 14,  energy: 25, move: "block" },
     ] },
-  mage: { name: "Mage", about: "Fragile, strikes from afar", file: "Mage", health: 80, energy: 140, speed: 7,
+  mage: { name: "Mage", about: "Fragile, controls the fight", file: "Mage", health: 80, energy: 140, speed: 7,
     wears: ["2H_Staff", "Mage_Hat", "Mage_Cape"],
+    palette: ["bolt", "area", "single", "self", "chain", "strike", "heal", "burn", "slow", "charge", "combo"],
     abilities: [
-      { name: "Staff Tap",  type: "melee", amount: 6,  range: 3,  cooldown: 1.5, energy: 0,  move: "chop" },
-      { name: "Fire Bolt",  type: "bolt",  amount: 22, range: 28, cooldown: 2.5, energy: 15, move: "cast",  color: 0xff8a3d },
-      { name: "Frost Ring", type: "area",  amount: 18, range: 8,  cooldown: 7,   energy: 35, move: "raise", color: 0x8fd8ff },
-      { name: "Mend",       type: "heal",  amount: 30, range: 0,  cooldown: 10,  energy: 30, move: "heal" },
+      { name: "Fire Bolt",   tags: ["bolt", "strike", "burn"],            amount: 16, range: 28, cooldown: 2.5, energy: 15, move: "cast",  color: 0xff8a3d },
+      { name: "Frost Ring",  tags: ["area", "strike", "slow"],            amount: 12, range: 8,  cooldown: 7,   energy: 30, move: "raise", color: 0x8fd8ff, seconds: 4 },
+      { name: "Chain Spark", tags: ["bolt", "strike", "chain"],           amount: 14, range: 24, cooldown: 6,   energy: 25, move: "cast",  color: 0xfff27a },
+      { name: "Meteor",      tags: ["bolt", "strike", "charge", "combo"], amount: 36, range: 26, cooldown: 14,  energy: 40, move: "raise", color: 0xff5a2a, bonus: 18 },
+      { name: "Mend",        tags: ["self", "heal"],                      amount: 30, cooldown: 10,  energy: 30, move: "heal" },
     ] },
-  barbarian: { name: "Barbarian", about: "Slow, heavy hits", file: "Barbarian", health: 140, energy: 60, speed: 6,
+  barbarian: { name: "Barbarian", about: "Hits harder when hurt", file: "Barbarian", health: 140, energy: 60, speed: 6,
     wears: ["2H_Axe", "Barbarian_Hat"],
+    palette: ["melee", "area", "single", "self", "strike", "heal", "empower", "weaken", "knockback", "execute", "desperate"],
     abilities: [
-      { name: "Cleave",    type: "melee", amount: 18, range: 3.2, cooldown: 2,  energy: 0,  move: "chop" },
-      { name: "Axe Throw", type: "bolt",  amount: 16, range: 16,  cooldown: 5,  energy: 15, move: "throw", color: 0xd9d9d9 },
-      { name: "Rampage",   type: "area",  amount: 24, range: 6,   cooldown: 9,  energy: 30, move: "spin",  color: 0xff6b4a },
-      { name: "War Cry",   type: "heal",  amount: 25, range: 0,   cooldown: 14, energy: 20, move: "cheer" },
+      { name: "Cleave",   tags: ["melee", "strike", "desperate"], amount: 16, range: 3.2, cooldown: 2,  energy: 0,  move: "chop",  bonus: 8 },
+      { name: "Finisher", tags: ["melee", "strike", "execute"],   amount: 14, range: 3.2, cooldown: 6,  energy: 15, move: "slice", bonus: 20 },
+      { name: "Rampage",  tags: ["area", "strike", "weaken"],     amount: 20, range: 6,   cooldown: 9,  energy: 30, move: "spin",  color: 0xff6b4a, seconds: 5 },
+      { name: "War Cry",  tags: ["self", "empower", "heal"],      heal: 20,   seconds: 8, cooldown: 14, energy: 20, move: "cheer" },
     ] },
-  rogue: { name: "Rogue", about: "Fast, quick strikes", file: "Rogue_Hooded", health: 90, energy: 100, speed: 8,
+  rogue: { name: "Rogue", about: "Fast, strikes first", file: "Rogue_Hooded", health: 90, energy: 100, speed: 8,
     wears: ["Knife", "Knife_Offhand", "Rogue_Cape"],
+    palette: ["melee", "bolt", "single", "self", "strike", "heal", "cure", "burn", "slow", "swap", "dash", "opener", "combo"],
     abilities: [
-      { name: "Stab",        type: "melee", amount: 9,  range: 2.8, cooldown: 0.8, energy: 0,  move: "stab" },
-      { name: "Knife Throw", type: "bolt",  amount: 12, range: 20,  cooldown: 2,   energy: 10, move: "throw", color: 0xe6e6e6 },
-      { name: "Blade Fan",   type: "area",  amount: 12, range: 5,   cooldown: 5,   energy: 20, move: "spin",  color: 0xc9a0ff },
-      { name: "Bandage",     type: "heal",  amount: 25, range: 0,   cooldown: 12,  energy: 20, move: "heal" },
+      { name: "Stab",         tags: ["melee", "strike", "opener"],        amount: 9,  range: 2.8, cooldown: 0.8, energy: 0,  move: "stab",  bonus: 9 },
+      { name: "Poison Knife", tags: ["bolt", "strike", "burn", "slow"],   amount: 8,  range: 20,  cooldown: 4,   energy: 15, move: "throw", color: 0x9be36b, burn: 3, seconds: 5 },
+      { name: "Shadow Step",  tags: ["swap", "strike", "combo"],          amount: 12, range: 16,  cooldown: 7,   energy: 20, move: "stab",  color: 0xc9a0ff, bonus: 10 },
+      { name: "Bandage",      tags: ["self", "heal", "cure"],             amount: 25, cooldown: 12,  energy: 20, move: "heal" },
     ] },
 };
 
 // Kinds of enemy. size 1 = as big as the hero. respawn 0 = never comes back.
-// holds: what is in its hand.  drops: an item it always drops.  pound: a boss attack with a warning circle.
+// model: which skeleton to use (Skeleton_Minion if left out).  holds: what is in its hand.
+// drops: an item it always drops.  pound: a boss attack with a warning circle.
 const ENEMY_TYPES = {
   bones: { name: "Restless Bones", size: 1, health: 60, speed: 4, damage: 7, attackRange: 2.5, attackEvery: 2,
            wakeRange: 12, leash: 35, respawn: 15, holds: "Skeleton_Blade" },
