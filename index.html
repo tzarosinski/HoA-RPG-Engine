@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My RPG</title>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<script type="module">
+/* ==========================================================================
+   MY RPG  -  built on the RPG Engine library (the import line below).
+   The engine draws the world and runs the fights. THIS file is the game:
+   change the lists, then add your own rules at the bottom.
+
+   THE ENGINE'S MANUAL (for you, and for the AI helping you)
+   Lists it reads:  CONFIG  CLASSES  ENEMY_TYPES  SPAWNS  ITEMS  QUESTS
+   Ability types:   "melee"  "bolt"  "area"  "heal"
+   Ability moves:   chop stab slice spin throw shoot cast raise heal cheer block kick jump
+   Class files:     Knight  Mage  Barbarian  Rogue  Rogue_Hooded
+   Parts to wear:   Knight: 1H_Sword 2H_Sword Round_Shield Badge_Shield Rectangle_Shield Spike_Shield Knight_Helmet Knight_Cape
+                    Mage: 1H_Wand 2H_Staff Spellbook Mage_Hat Mage_Cape
+                    Barbarian: 1H_Axe 2H_Axe Barbarian_Round_Shield Mug Barbarian_Hat Barbarian_Cape
+                    Rogue: Knife Knife_Offhand 1H_Crossbow 2H_Crossbow Rogue_Cape
+   Enemy models:    Skeleton_Minion  Skeleton_Warrior  Skeleton_Rogue  Skeleton_Mage
+   Things to hold:  sword_1handed sword_2handed axe_1handed axe_2handed dagger staff wand crossbow_1handed
+                    shield_round shield_square shield_spikes shield_badge
+                    Skeleton_Blade Skeleton_Axe Skeleton_Staff Skeleton_Crossbow Skeleton_Shield_Small_A Skeleton_Shield_Large_A
+   Props:           chest chest_gold coin coin_stack_small key barrel_small barrel_large
+
+   Rules:  game.on(event, function). Events and what they give you:
+     "start" ()   "update" (seconds)   "key" (code, like "Space")   "defeat" (enemy)   "hurt" (amount)
+     "fall" ()   "loot" (itemId)   "quest" (quest)   "ability" (ability, enemy)
+   Tools:  game.hero (.health .energy .lift .alive .group.position)   game.enemies   game.target   game.time   game.defeated
+     game.say(text, seconds)   game.corner(text)   game.spawnEnemy(type, x, z)   game.damageEnemy(enemy, amount)
+     game.damageHero(amount)   game.healHero(amount)   game.giveItem(id)   game.addProp(name, x, z, scale)   game.remove(thing)
+     game.distance(a, b)   game.heightAt(x, z)   game.ring(place, radius, color)   game.floatText(place, text, color)
+     game.playMove(move)   game.keys   game.THREE   game.scene
+   ========================================================================== */
+
+import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.0/rpg-engine.js";
+
+// The world.
+const CONFIG = {
+  title: "The Barrow Fields",
+  hillHeight: 4,
+  treeCount: 60,
+  skyColor: 0x9fb4c0,
+  grassColor: 0x4a7f52,
+  lootChance: 0.7,         // 0 = never, 1 = always (the first enemy always drops loot)
+  invertCameraY: false,
+};
+
+// Classes. The player picks one at the start. wears: the parts that class shows.
+// Abilities appear on the hotbar in order (keys 1, 2, 3 ...).
+const CLASSES = {
+  knight: { name: "Knight", about: "Tough, fights up close", file: "Knight", health: 120, energy: 80, speed: 6.5,
+    wears: ["1H_Sword", "Round_Shield"],
+    abilities: [
+      { name: "Strike",      type: "melee", amount: 12, range: 3,  cooldown: 1.5, energy: 0,  move: "chop" },
+      { name: "Hurl",        type: "bolt",  amount: 14, range: 14, cooldown: 5,   energy: 15, move: "throw", color: 0xcfd8e3 },
+      { name: "Whirl",       type: "area",  amount: 15, range: 6,  cooldown: 8,   energy: 30, move: "spin",  color: 0xffe08a },
+      { name: "Second Wind", type: "heal",  amount: 35, range: 0,  cooldown: 12,  energy: 25, move: "cheer" },
+    ] },
+  mage: { name: "Mage", about: "Fragile, strikes from afar", file: "Mage", health: 80, energy: 140, speed: 7,
+    wears: ["2H_Staff", "Mage_Hat", "Mage_Cape"],
+    abilities: [
+      { name: "Staff Tap",  type: "melee", amount: 6,  range: 3,  cooldown: 1.5, energy: 0,  move: "chop" },
+      { name: "Fire Bolt",  type: "bolt",  amount: 22, range: 28, cooldown: 2.5, energy: 15, move: "cast",  color: 0xff8a3d },
+      { name: "Frost Ring", type: "area",  amount: 18, range: 8,  cooldown: 7,   energy: 35, move: "raise", color: 0x8fd8ff },
+      { name: "Mend",       type: "heal",  amount: 30, range: 0,  cooldown: 10,  energy: 30, move: "heal" },
+    ] },
+  barbarian: { name: "Barbarian", about: "Slow, heavy hits", file: "Barbarian", health: 140, energy: 60, speed: 6,
+    wears: ["2H_Axe", "Barbarian_Hat"],
+    abilities: [
+      { name: "Cleave",    type: "melee", amount: 18, range: 3.2, cooldown: 2,  energy: 0,  move: "chop" },
+      { name: "Axe Throw", type: "bolt",  amount: 16, range: 16,  cooldown: 5,  energy: 15, move: "throw", color: 0xd9d9d9 },
+      { name: "Rampage",   type: "area",  amount: 24, range: 6,   cooldown: 9,  energy: 30, move: "spin",  color: 0xff6b4a },
+      { name: "War Cry",   type: "heal",  amount: 25, range: 0,   cooldown: 14, energy: 20, move: "cheer" },
+    ] },
+  rogue: { name: "Rogue", about: "Fast, quick strikes", file: "Rogue_Hooded", health: 90, energy: 100, speed: 8,
+    wears: ["Knife", "Knife_Offhand", "Rogue_Cape"],
+    abilities: [
+      { name: "Stab",        type: "melee", amount: 9,  range: 2.8, cooldown: 0.8, energy: 0,  move: "stab" },
+      { name: "Knife Throw", type: "bolt",  amount: 12, range: 20,  cooldown: 2,   energy: 10, move: "throw", color: 0xe6e6e6 },
+      { name: "Blade Fan",   type: "area",  amount: 12, range: 5,   cooldown: 5,   energy: 20, move: "spin",  color: 0xc9a0ff },
+      { name: "Bandage",     type: "heal",  amount: 25, range: 0,   cooldown: 12,  energy: 20, move: "heal" },
+    ] },
+};
+
+// Kinds of enemy. size 1 = as big as the hero. respawn 0 = never comes back.
+// holds: what is in its hand.  drops: an item it always drops.  pound: a boss attack with a warning circle.
+const ENEMY_TYPES = {
+  bones: { name: "Restless Bones", size: 1, health: 60, speed: 4, damage: 7, attackRange: 2.5, attackEvery: 2,
+           wakeRange: 12, leash: 35, respawn: 15, holds: "Skeleton_Blade" },
+  king:  { name: "Barrow King", size: 1.9, tint: 0xb39dff, health: 300, speed: 3.2, damage: 10, attackRange: 4.5, attackEvery: 2,
+           wakeRange: 18, leash: 0, respawn: 0, holds: { r: "Skeleton_Axe", l: "Skeleton_Shield_Large_A" }, drops: "kingsAxe",
+           pound: { every: 8, warning: 1.5, radius: 7, damage: 25 } },
+};
+
+// Where enemies start: [type, x, z]. The hero starts at 0, 0.
+const SPAWNS = [["bones", 31, 18], ["bones", -32, 24], ["bones", 26, -35], ["bones", -38, -28], ["bones", 5, 44]];
+
+// Items. slot: "weapon", "offhand", "head" or "back". Bonuses: damage, health, armor.
+// hold = something to hold (weapon and offhand).  show = a word in the name of a part to show (head and back).
+const ITEMS = {
+  ironSword:   { name: "Iron Sword",   slot: "weapon",  damage: 4,  hold: "sword_1handed" },
+  roundShield: { name: "Round Shield", slot: "offhand", armor: 2,   hold: "shield_round" },
+  warHelm:     { name: "War Helm",     slot: "head",    health: 25, show: ["Helmet", "Hat"] },
+  travelCape:  { name: "Travel Cape",  slot: "back",    health: 15, show: "Cape" },
+  battleAxe:   { name: "Battle Axe",   slot: "weapon",  damage: 7,  hold: "axe_1handed" },
+  spikeShield: { name: "Spike Shield", slot: "offhand", armor: 3,   hold: "shield_spikes" },
+  kingsAxe:    { name: "King's Axe",   slot: "weapon",  damage: 15, hold: "axe_2handed", bossOnly: true },
+};
+
+// Quests happen in order. When one is done it can spawn an enemy and show a message.
+const QUESTS = [
+  { title: "Quiet the Barrow", kill: "bones", count: 5, spawn: ["king", 0, -55], message: "The Barrow King has risen! Look for the red beam." },
+  { title: "The Barrow King",  kill: "king",  count: 1, message: "The Barrow Fields are at peace!" },
+];
+
+const game = startGame({ CONFIG, CLASSES, ENEMY_TYPES, SPAWNS, ITEMS, QUESTS });
+
+// ============================ YOUR OWN RULES ============================
+// The engine calls these when something happens. Add more below.
+
+game.on("start", () => game.say("Welcome to " + CONFIG.title + "!", 3));
+
+// A jump on the Space key. hero.lift is how high the hero is above the ground.
+let jumpSpeed = 0;
+game.on("key", code => {
+  if (code === "Space" && game.hero.alive && game.hero.lift === 0) { jumpSpeed = 8; game.playMove("jump"); }
+});
+game.on("update", seconds => {
+  const hero = game.hero;
+  if (jumpSpeed === 0 && hero.lift === 0) return;
+  hero.lift = Math.max(0, hero.lift + jumpSpeed * seconds);
+  jumpSpeed = hero.lift === 0 ? 0 : jumpSpeed - 20 * seconds;
+});
+</script>
+</body>
+</html>
