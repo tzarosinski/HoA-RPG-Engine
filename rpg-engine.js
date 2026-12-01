@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RPG ENGINE  v1.2
+   RPG ENGINE  v1.3
    A small 3D adventure engine for classroom games that are built to be remixed.
    The game itself (classes, enemies, items, quests) lives in the page that
    imports this file. This file is the part nobody needs to rewrite.
@@ -18,7 +18,7 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { ImprovedNoise } from "three/addons/math/ImprovedNoise.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 
-export const VERSION = "1.2";
+export const VERSION = "1.3";
 
 // ---- Where the 3D files live. Everything is asked for by name, never by address ----
 const PACKS = {
@@ -79,11 +79,23 @@ const STYLE = `
   .ability b { color: #ffdf75; } .ability small { display: block; color: #a8dfff; }
   .ability i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: #000b; }
   .ability.granted { border-color: #ffb347; box-shadow: inset 0 0 10px #ffb34766; }
+  #tip { position: fixed; z-index: 5; width: 240px; padding: 9px 11px; border: 2px solid #b9a269; border-radius: 8px; background: #141b18f2; font-size: 12px; line-height: 1.4; text-align: left; text-shadow: none; pointer-events: none; }
+  #tip div + div { margin-top: 3px; }
+  #tip .tipName { font-size: 14px; font-weight: bold; color: #ffdf75; }
+  #tip .tipFrom { color: #ffb347; }
+  #tip .tipAbout { font-style: italic; color: #e6e0c8; }
+  #tip .tipFacts { margin-top: 6px; color: #a8dfff; }
+  #tip .tipTags { color: #93a39b; }
   .pick { width: 150px; height: auto; padding: 12px 6px; margin: 4px; font-size: 16px; }
   #bagButton { position: absolute; right: 14px; bottom: 14px; pointer-events: auto; padding: 8px 12px; border: 2px solid #b9a269; border-radius: 6px; background: #26302c; color: #fff; font: inherit; cursor: pointer; }
   #bag { position: absolute; right: 14px; bottom: 60px; width: 260px; padding: 10px; pointer-events: auto; border: 2px solid #b9a269; border-radius: 8px; background: #1b2420ee; text-shadow: none; }
   #bag button { display: block; width: 100%; margin: 3px 0; padding: 5px 6px; border: 1px solid #55615b; border-radius: 4px; background: #2d3833; color: #fff; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
   #bag button:hover { border-color: #ffdf75; }
+  #bag .bagRow { display: flex; gap: 4px; }
+  #bag .bagRow button { width: auto; }
+  #bag .bagRow button:first-child { flex: 1; }
+  #bag .discard { flex: none; min-width: 28px; text-align: center; color: #ff9c8a; }
+  #bag .discard.sure { background: #7a2620; border-color: #ff9c8a; color: #fff; }
   #stats { margin-top: 6px; font-size: 12px; color: #cfe; }
   #overlay { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; padding: 30px; background: #101a20cc; font-size: 28px; font-weight: bold; text-align: center; }
   .nameplate { width: 120px; text-align: center; font-size: 12px; font-weight: bold; text-shadow: 1px 1px 2px #000; }
@@ -104,7 +116,8 @@ const HUD = `
   <div id="note"></div>
   <div id="bottom"><div id="hotbar"></div><div id="hint">Click the game first · WASD move · Drag mouse to look · Wheel zoom · Click or Tab to target · Number keys for abilities</div></div>
   <button id="bagButton" hidden>Bag (I)</button>
-  <div id="bag" hidden><b>Wearing</b> <small>(click to take off)</small><div id="gearBox"></div><b>Bag</b> <small>(click to put on)</small><div id="bagBox"></div><div id="stats"></div></div>
+  <div id="tip" hidden></div>
+  <div id="bag" hidden><b>Wearing</b> <small>(click to take off)</small><div id="gearBox"></div><b>Bag</b> <small>(click to put on, ✕ to throw away)</small><div id="bagBox"></div><div id="stats"></div></div>
 </div>
 <div id="overlay"></div>`;
 
@@ -697,7 +710,7 @@ export function startGame(game = {}) {
       age += dt; chest.rotation.y = age * 1.2;
       if (age > 60) return gone();
       if (!hero.alive || flat(hero.group.position, chest.position) > 2) return false;
-      if (hero.bag.length >= CONFIG.bagSize) { if (T > nextNag) { hint("Your bag is full"); nextNag = T + 2; } return false; }
+      if (hero.bag.length >= CONFIG.bagSize) { if (T > nextNag) { hint("Your bag is full. Open it and press ✕ to throw something away."); nextNag = T + 2; } return false; }
       gone(); giveItem(id); return true;
     });
   }
@@ -708,6 +721,21 @@ export function startGame(game = {}) {
     say("Looted: " + ITEMS[id].name + (rarityOf(ITEMS[id]) === "common" ? "" : " (" + rarityOf(ITEMS[id]) + ")") + ". Press I to open your bag.", 3);
     drawBag();
     emit("loot", id);
+  }
+  function discard(bagIndex) {                           // the player throws an item away for good
+    const id = hero.bag[bagIndex];
+    if (!id) return;
+    hero.bag.splice(bagIndex, 1);
+    say("Threw away: " + ITEMS[id].name, 2);
+    drawBag();
+    emit("discard", id);
+  }
+  function removeItem(id) {                              // for rules: quietly take one of an item out of the bag
+    const index = hero ? hero.bag.indexOf(id) : -1;
+    if (index < 0) return false;
+    hero.bag.splice(index, 1);
+    drawBag();
+    return true;
   }
   function equip(bagIndex) {
     const id = hero.bag[bagIndex], slot = ITEMS[id].slot, old = hero.gear[slot];
@@ -747,6 +775,14 @@ export function startGame(game = {}) {
     if (item.grants) bonuses.push("grants " + [].concat(item.grants).map(ability => ability.name).join(" and "));
     return bonuses.join(", ");
   }
+  function itemTip(item) {                               // an item's tooltip: its bonuses, then each ability it grants
+    const bonuses = ["damage", "health", "armor"].filter(stat => item[stat]).map(stat => "+" + item[stat] + " " + stat).join(", ");
+    const parts = [tipLine("tipName", item.name, RARITY[rarityOf(item)].color), tipLine("tipFacts", [rarityOf(item), SLOT_NAMES[item.slot], bonuses].filter(Boolean).join(" · "))];
+    const worn = ITEMS[hero.gear[item.slot]];             // damage is shown as it will be with this item on
+    const gear = gearBonus("damage") - (worn ? worn.damage || 0 : 0) + (item.damage || 0);
+    for (const ability of [].concat(item.grants || [])) { const lines = abilityTip(ability, "", gear); lines[0].textContent = "Grants " + ability.name; lines[0].style.marginTop = "8px"; parts.push(...lines); }
+    return parts;
+  }
   function drawBag() {
     $("bagButton").hidden = !hasItems;
     if (!hero) return;
@@ -756,6 +792,7 @@ export function startGame(game = {}) {
       button.textContent = SLOT_NAMES[slot] + ": " + (item ? item.name + " (" + describe(item) + ")" : "nothing extra");
       button.style.color = RARITY[rarityOf(item)].color;
       button.onclick = () => unequip(slot);
+      if (item && item.grants) addTip(button, () => itemTip(item));
       $("gearBox").append(button);
     }
     hero.bag.forEach((id, index) => {
@@ -763,11 +800,24 @@ export function startGame(game = {}) {
       button.textContent = ITEMS[id].name + " (" + describe(ITEMS[id]) + ")";
       button.style.color = RARITY[rarityOf(ITEMS[id])].color;
       button.onclick = () => equip(index);
-      $("bagBox").append(button);
+      if (ITEMS[id].grants) addTip(button, () => itemTip(ITEMS[id]));
+      // The ✕ button throws the item away. It asks "Sure?" first, so one slip does not lose an item.
+      const cross = document.createElement("button");
+      cross.className = "discard"; cross.textContent = "✕"; cross.title = "Throw away " + ITEMS[id].name;
+      cross.onclick = () => {
+        if (cross.classList.contains("sure")) return discard(index);
+        cross.classList.add("sure"); cross.textContent = "Sure?";
+        setTimeout(() => { cross.classList.remove("sure"); cross.textContent = "✕"; }, 3000);
+      };
+      const row = document.createElement("div");
+      row.className = "bagRow";
+      row.append(button, cross);
+      $("bagBox").append(row);
     });
+    tidyTip();
     $("stats").textContent = `Damage +${gearBonus("damage")} · Max health ${maxHealth()} · Armor ${gearBonus("armor")} · Bag ${hero.bag.length}/${CONFIG.bagSize}`;
   }
-  function toggleBag() { if (hasItems) $("bag").hidden = !$("bag").hidden; }
+  function toggleBag() { if (hasItems) { $("bag").hidden = !$("bag").hidden; hideTip(); } }
 
   // ---- Quests ----
   function questProgress(typeKey) {
@@ -806,6 +856,75 @@ export function startGame(game = {}) {
     if (!showing && waiting.length) show(waiting.shift());
     if (hintUntil && T >= hintUntil) { hintUntil = 0; $("note").textContent = ""; }
   }
+  // ---- Tooltips: what an ability does, worked out from its tags and numbers ----
+  // Returns { lines, facts }. The numbers come from the same places the fight code reads them.
+  function explain(ability, gear = gearBonus("damage")) {
+    const tags = ability.tags || [], is = tag => tags.includes(tag), amount = ability.amount || 0, lines = [];
+    const seconds = ability.seconds ?? 3, bonus = ability.bonus ?? Math.round(amount / 2);
+    const area = is("area"), aimed = !area && tags.some(tag => NEEDS_TARGET.includes(tag)), reaches = area || aimed;
+    if (is("charge")) lines.push(`Takes ${ability.chargeSeconds || 1.5} seconds to go off.`);
+    if (area) lines.push("Reaches every enemy in range of you.");
+    else if (is("bolt")) lines.push("Throws a bolt at your target.");
+    if (aimed && is("swap")) lines.push("You trade places with your target.");
+    if (aimed && is("dash")) lines.push("You leap to your target.");
+    if (reaches && is("strike")) {
+      const base = ability.damage ?? amount;
+      lines.push(`Deals ${base + gear} damage` + (gear ? ` (${base} + ${gear} from your gear).` : "."));
+      if (is("execute")) lines.push(`+${bonus} if the target is under 30% health.`);
+      if (is("desperate")) lines.push(`+${bonus} if you are under half health.`);
+      if (is("opener")) lines.push(`+${bonus} if the target is at full health.`);
+      if (is("combo")) lines.push(`+${bonus} if the target already has a status effect.`);
+    }
+    if (aimed && is("chain")) { const jumps = ability.chain ?? 2; lines.push(`Jumps on to ${jumps} more ${jumps === 1 ? "enemy" : "enemies"}, each hit half as strong as the last.`); }
+    if (reaches && is("burn")) lines.push(`Burns for ${ability.burn ?? Math.max(1, Math.round(amount / 4))} damage a second, for ${seconds} seconds.`);
+    if (reaches && is("slow")) lines.push(`Slows to half speed for ${seconds} seconds.`);
+    if (reaches && is("weaken")) lines.push(`Weakens to half damage for ${seconds} seconds.`);
+    if (reaches && is("stun")) lines.push(`Stuns for ${ability.stun ?? 2} seconds.`);
+    if (reaches && is("knockback")) lines.push("Pushes the enemy away from you.");
+    if (is("heal")) lines.push(`Heals you for ${ability.heal ?? amount}.`);
+    if (is("shield")) lines.push(`Shields you from ${ability.shield ?? amount} damage for ${ability.seconds ?? 8} seconds.`);
+    if (is("empower")) lines.push(`You deal 50% more damage for ${ability.seconds ?? 6} seconds.`);
+    if (is("cure")) lines.push("Clears the status effects on you.");
+    if (!lines.length) lines.push("A custom ability: your own rules decide what it does.");
+    const facts = [];
+    if (aimed) facts.push("Needs a target");
+    if (reaches) facts.push("Range " + (ability.range || 3));
+    if (ability.cooldown) facts.push(`Cooldown ${ability.cooldown}s`);
+    facts.push(ability.energy ? ability.energy + " energy" : "Free");
+    return { lines, facts: facts.join(" · ") };
+  }
+  function tipLine(kind, text, color) {
+    const div = document.createElement("div");
+    div.className = kind; div.textContent = text; if (color) div.style.color = color;
+    return div;
+  }
+  function abilityTip(ability, from, gear) {             // the lines of one ability's tooltip
+    const { lines, facts } = explain(ability, gear), parts = [tipLine("tipName", ability.name)];
+    if (from) parts.push(tipLine("tipFrom", "From " + from));
+    if (ability.about) parts.push(tipLine("tipAbout", ability.about));
+    for (const line of lines) parts.push(tipLine("", line));
+    parts.push(tipLine("tipFacts", facts));
+    if (ability.tags && ability.tags.length) parts.push(tipLine("tipTags", "Tags: " + ability.tags.join(" + ")));
+    return parts;
+  }
+  // Show a tooltip above something while the mouse is over it. build() makes the lines when it opens, so numbers are current.
+  let tipOwner = null;
+  function addTip(element, build) {
+    element.addEventListener("mouseenter", () => {
+      const tip = $("tip");
+      tip.replaceChildren(...build()); tip.hidden = false; tipOwner = element;
+      const box = element.getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, box.left + box.width / 2 - tip.offsetWidth / 2)) + "px";
+      tip.style.bottom = innerHeight - box.top + 8 + "px";
+    });
+    element.addEventListener("mouseleave", () => { if (tipOwner === element) hideTip(); });
+  }
+  function hideTip() { $("tip").hidden = true; tipOwner = null; }
+  function tidyTip() { if (tipOwner && !tipOwner.isConnected) hideTip(); }   // its button was redrawn away
+  function grantedBy(ability) {                          // the name of the worn item an ability comes from, if any
+    const id = Object.values(hero.gear).find(id => id && [].concat(ITEMS[id].grants || []).includes(ability));
+    return id ? ITEMS[id].name : "";
+  }
   function drawHotbar() {
     $("hotbar").innerHTML = "";
     hero.abilities.forEach((ability, index) => {
@@ -815,8 +934,10 @@ export function startGame(game = {}) {
       button.children[1].textContent = ability.name;
       button.onclick = () => { useAbility(hero.abilities.indexOf(ability)); button.blur(); };
       ability.cover = button.lastChild;
+      addTip(button, () => abilityTip(ability, grantedBy(ability)));
       $("hotbar").append(button);
     });
+    tidyTip();
   }
   function buildHud() {
     $("heroName").textContent = ME.name;
@@ -944,7 +1065,7 @@ export function startGame(game = {}) {
     get abilities() { return hero ? hero.abilities : []; }, get drops() { return drops; }, randomItem,
     get messages() { return [showing && showing.text, ...waiting.map(message => message.text)].filter(Boolean); },
     say, alert, hint, corner, heightAt, distance: (a, b) => flat(place(a), place(b)),
-    spawnEnemy: (typeKey, x, z) => spawnEnemy(typeKey, x, z, false), damageEnemy, damageHero, healHero, shieldHero, affect, has, giveItem, equip, unequip, useAbility, setTarget,
+    spawnEnemy: (typeKey, x, z) => spawnEnemy(typeKey, x, z, false), damageEnemy, damageHero, healHero, shieldHero, affect, has, giveItem, removeItem, discard, equip, unequip, useAbility, setTarget,
     addProp, remove: thing => thing && (thing.group || thing).removeFromParent(), ring: ringEffect, floatText,
     playMove: (move, once = true) => hero && play(hero, move, once),
   };
