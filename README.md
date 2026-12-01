@@ -18,7 +18,7 @@ The engine draws the world and runs the fights. Your game is one short file that
 
    ```
    Here is a complete index.html. Save it exactly as written.
-   Do not change, shorten, summarise or improve anything.
+   Do not change, shorten, summarise or improve anything. Produce the file as a playable output.
    ```
 
 3. Click the preview once, pick a class, and play.
