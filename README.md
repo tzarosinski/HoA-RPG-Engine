@@ -40,10 +40,10 @@ The engine draws the world and runs the fights. Your game is one short file that
 The starter game already contains this line. It only needs changing if you host your own copy of the engine.
 
 ```js
-import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.1/rpg-engine.js";
+import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.2/rpg-engine.js";
 ```
 
-`@v1.1` pins the version. Games built on `@v1.0` keep working unchanged, and they can move to `v1.1` by changing only this line.
+`@v1.2` pins the version. Games built on `@v1.0` or `@v1.1` keep working unchanged, and they can move to `v1.2` by changing only this line.
 
 ## What students change
 
@@ -106,6 +106,23 @@ game.on("ability", (ability, enemy) => {
 
 **Enemy attacks.** Add `inflicts: "burn"` (or `"slow"`, `"stun"`, `"weaken"`) to an enemy type and its attacks do that to the hero.
 
+### Special items
+
+An item can be more than a bonus. Three optional fields make it special:
+
+| Field | What it does |
+|---|---|
+| `rarity` | `"rare"` or `"legendary"`. Rarer items drop less often (common 6, rare 3, legendary 1) and their names are coloured. A legendary drop arrives in a gold chest under a beam of light. |
+| `tint` | A colour for the item on the hero. |
+| `grants` | An ability the hero has while wearing the item. It joins the hotbar with a gold edge and leaves when the item comes off. |
+
+```js
+emberblade: { name: "Emberblade", slot: "weapon", damage: 10, hold: "sword_2handed", rarity: "legendary", tint: 0xffa040,
+              grants: { name: "Flame Wave", tags: ["area", "strike", "burn"], amount: 18, range: 7, cooldown: 10, energy: 30, move: "spin" } },
+```
+
+A granted ability is built from the same tags as any other, and it may use tags outside the class's palette. That is the point of a special item: a Knight holding a Frost Wand can throw a bolt.
+
 ### Rules
 
 Rules go below the lists. A rule tells the engine what to do when something happens.
@@ -127,6 +144,8 @@ game.on("defeat", enemy => {
 | `"loot"` | An item is picked up | the item's id |
 | `"quest"` | A quest is completed | the quest |
 | `"ability"` | An ability is used | the ability and its target |
+| `"equip"` | An item is put on | the item's id and its slot |
+| `"unequip"` | An item is taken off | the item's id and its slot |
 
 Tools a rule can use:
 
@@ -144,6 +163,8 @@ Tools a rule can use:
 | `game.shieldHero(amount, seconds)` | Give the hero a shield |
 | `game.affect(who, "stun", seconds)` | Put a status effect on an enemy or the hero |
 | `game.giveItem(id)` | Put an item in the bag |
+| `game.randomItem()` | Pick an item id the way a random drop would |
+| `game.abilities` | The abilities on the hotbar right now, including any from items |
 | `game.addProp(name, x, z, scale)` | Place a prop, such as `"coin"` or `"chest"` |
 | `game.remove(thing)` | Take a prop or enemy out of the world |
 | `game.distance(a, b)`, `game.heightAt(x, z)` | Measure distance, and find the ground height |
@@ -170,6 +191,16 @@ Give the Knight a fifth ability called Shield Slam that uses the tags melee, str
 
 ```
 Give the Mage an ability called Mark with only the tag single, and add a rule so that Mark weakens the target for 5 seconds. Change nothing else.
+```
+
+Make a special item:
+
+```
+Add a legendary item called Stormcaller. It is a staff with a blue tint, and it grants an ability called Storm that uses the tags bolt, strike and chain. Change nothing else.
+```
+
+```
+Add a rule: when I put on a legendary item, heal me to full and show a message. Change nothing else.
 ```
 
 Add a rule:
@@ -208,5 +239,6 @@ The AI helper cannot see or change the engine. A change to how enemies think, or
 
 ## Versions
 
+- **v1.2**: items that grant an ability while worn, item rarity (common, rare, legendary) with weighted drops, tints, a gold chest and beam for legendary drops, and `"equip"` / `"unequip"` rules. Games written for v1.0 and v1.1 run unchanged.
 - **v1.1**: abilities built from tags, status effects (burn, slow, stun, weaken, knockback), shields, class palettes, custom abilities, enemy attacks that inflict effects, and messages that take turns. Games written for v1.0 run unchanged.
 - **v1.0**: class picker, four classes, enemies that chase, leash and respawn, loot chests, bag and visible gear, quests, a boss attack with a warning circle, and the rules API.

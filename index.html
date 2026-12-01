@@ -31,6 +31,8 @@
      Palette:  a class can list the tags it is allowed. An ability that steps outside it gets a note on screen.
      Custom:   give an ability tags like ["single"] and decide what it does in an "ability" rule.
    Enemy attacks can do it too:  inflicts: "burn"  (or "slow", "stun", "weaken") on an enemy type.
+   ITEMS can be special:  rarity: "rare" or "legendary" (drops less often; a legendary drop gets a gold chest and a beam)
+     tint: a colour for the item on the hero   grants: an ability (built from tags, any tags) the hero has while wearing it
    Ability moves:   chop stab slice spin throw shoot cast raise heal cheer block kick jump
    Class files:     Knight  Mage  Barbarian  Rogue  Rogue_Hooded
    Parts to wear:   Knight: 1H_Sword 2H_Sword Round_Shield Badge_Shield Rectangle_Shield Spike_Shield Knight_Helmet Knight_Cape
@@ -45,7 +47,7 @@
 
    Rules:  game.on(event, function). Events and what they give you:
      "start" ()   "update" (seconds)   "key" (code, like "Space")   "defeat" (enemy)   "hurt" (amount)
-     "fall" ()   "loot" (itemId)   "quest" (quest)   "ability" (ability, enemy)
+     "fall" ()   "loot" (itemId)   "quest" (quest)   "ability" (ability, enemy)   "equip" (itemId, slot)   "unequip" (itemId, slot)
    Tools:  game.hero (.health .energy .lift .alive .group.position)   game.enemies   game.target   game.time   game.defeated
      game.say(text, seconds)   game.corner(text)   game.spawnEnemy(type, x, z)   game.damageEnemy(enemy, amount)
      game.damageHero(amount)   game.healHero(amount)   game.shieldHero(amount, seconds)   game.affect(who, "stun", seconds)
@@ -59,7 +61,7 @@
      Add other libraries with a <script> tag in the head.
    ========================================================================== */
 
-import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.1/rpg-engine.js";
+import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.2/rpg-engine.js";
 
 // The world.
 const CONFIG = {
@@ -131,6 +133,7 @@ const SPAWNS = [["bones", 31, 18], ["bones", -32, 24], ["bones", 26, -35], ["bon
 
 // Items. slot: "weapon", "offhand", "head" or "back". Bonuses: damage, health, armor.
 // hold = something to hold (weapon and offhand).  show = a word in the name of a part to show (head and back).
+// rarity, tint and grants make an item special: grants adds an ability to the hotbar while the item is worn.
 const ITEMS = {
   ironSword:   { name: "Iron Sword",   slot: "weapon",  damage: 4,  hold: "sword_1handed" },
   roundShield: { name: "Round Shield", slot: "offhand", armor: 2,   hold: "shield_round" },
@@ -138,7 +141,12 @@ const ITEMS = {
   travelCape:  { name: "Travel Cape",  slot: "back",    health: 15, show: "Cape" },
   battleAxe:   { name: "Battle Axe",   slot: "weapon",  damage: 7,  hold: "axe_1handed" },
   spikeShield: { name: "Spike Shield", slot: "offhand", armor: 3,   hold: "shield_spikes" },
-  kingsAxe:    { name: "King's Axe",   slot: "weapon",  damage: 15, hold: "axe_2handed", bossOnly: true },
+  frostWand:   { name: "Frost Wand",   slot: "weapon",  damage: 5,  hold: "wand", rarity: "rare", tint: 0x8fd8ff,
+                 grants: { name: "Ice Lance", tags: ["bolt", "strike", "slow"], amount: 14, range: 24, cooldown: 6, energy: 15, move: "cast", color: 0x8fd8ff } },
+  emberblade:  { name: "Emberblade",   slot: "weapon",  damage: 10, hold: "sword_2handed", rarity: "legendary", tint: 0xffa040,
+                 grants: { name: "Flame Wave", tags: ["area", "strike", "burn"], amount: 18, range: 7, cooldown: 10, energy: 30, move: "spin", color: 0xff7a2a } },
+  kingsAxe:    { name: "King's Axe",   slot: "weapon",  damage: 15, hold: "axe_2handed", rarity: "legendary", tint: 0xffd24a, bossOnly: true,
+                 grants: { name: "Earthshaker", tags: ["area", "strike", "stun"], amount: 20, range: 7, cooldown: 14, energy: 35, move: "spin", color: 0xffd24a } },
 };
 
 // Quests happen in order. When one is done it can spawn an enemy and show a message.
