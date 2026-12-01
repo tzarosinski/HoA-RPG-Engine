@@ -30,6 +30,7 @@
      Extra numbers, all optional:  damage heal shield burn stun seconds bonus push chain chargeSeconds
      Palette:  a class can list the tags it is allowed. An ability that steps outside it gets a note on screen.
      Custom:   give an ability tags like ["single"] and decide what it does in an "ability" rule.
+     Tooltip:  hovering an ability explains it, worked out from its tags and numbers. about: "your own sentence" adds a line.
    Enemy attacks can do it too:  inflicts: "burn"  (or "slow", "stun", "weaken") on an enemy type.
    ITEMS can be special:  rarity: "rare" or "legendary" (drops less often; a legendary drop gets a gold chest and a beam)
      tint: a colour for the item on the hero   grants: an ability (built from tags, any tags) the hero has while wearing it
@@ -48,20 +49,21 @@
    Rules:  game.on(event, function). Events and what they give you:
      "start" ()   "update" (seconds)   "key" (code, like "Space")   "defeat" (enemy)   "hurt" (amount)
      "fall" ()   "loot" (itemId)   "quest" (quest)   "ability" (ability, enemy)   "equip" (itemId, slot)   "unequip" (itemId, slot)
-   Tools:  game.hero (.health .energy .lift .alive .group.position)   game.enemies   game.target   game.time   game.defeated
+     "discard" (itemId: the player threw it away with the ✕ in the bag)
+   Tools:  game.hero (.health .energy .lift .alive .group.position   .bag = list of item ids   .gear = { weapon, offhand, head, back })   game.enemies   game.target   game.time   game.defeated
      game.say(text, seconds)   game.corner(text)   game.spawnEnemy(type, x, z)   game.damageEnemy(enemy, amount)
      game.damageHero(amount)   game.healHero(amount)   game.shieldHero(amount, seconds)   game.affect(who, "stun", seconds)
-     game.alert(text, seconds)   game.hint(text)   game.giveItem(id)   game.addProp(name, x, z, scale)   game.remove(thing)
+     game.alert(text, seconds)   game.hint(text)   game.giveItem(id)   game.removeItem(id)   game.equip(placeInBag)   game.unequip(slot)   game.addProp(name, x, z, scale)   game.remove(thing)
      game.distance(a, b)   game.heightAt(x, z)   game.ring(place, radius, color)   game.floatText(place, text, color)
      game.playMove(move)   game.keys   game.THREE   game.scene
 
    GOING FURTHER: this page is yours, so you are not limited to the lists and rules.
-     Add your own HTML and CSS. The engine's display uses  #hud  #heroFrame  #targetFrame  #corner  #message  #hotbar  .ability
+     Add your own HTML and CSS. The engine's display uses  #hud  #heroFrame  #targetFrame  #corner  #message  #hotbar  .ability  #bag  #gearBox  #bagBox
      Add your own 3D objects with game.THREE and game.scene. Change game.hero.group or game.scene.background.
      Add other libraries with a <script> tag in the head.
    ========================================================================== */
 
-import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.2/rpg-engine.js";
+import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.3/rpg-engine.js";
 
 // The world.
 const CONFIG = {

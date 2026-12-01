@@ -34,16 +34,18 @@ The engine draws the world and runs the fights. Your game is one short file that
 | Use an ability | Number keys |
 | Jump | Space |
 | Open the bag | I |
+| See what an ability does | Hover over it |
+| Throw an item away | ✕ beside it in the bag, then click again on "Sure?" |
 
 ## The engine address
 
 The starter game already contains this line. It only needs changing if you host your own copy of the engine.
 
 ```js
-import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.2/rpg-engine.js";
+import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.3/rpg-engine.js";
 ```
 
-`@v1.2` pins the version. Games built on `@v1.0` or `@v1.1` keep working unchanged, and they can move to `v1.2` by changing only this line.
+`@v1.3` pins the version. Games built on an earlier version keep working unchanged, and they can move to `v1.3` by changing only this line.
 
 ## What students change
 
@@ -93,6 +95,8 @@ An ability is a short list of tags plus a few numbers. Each tag adds one piece o
 | Timing | `charge` | Goes off after `chargeSeconds` |
 
 The main numbers are `amount`, `range`, `cooldown` and `energy`. These are optional and override `amount` for one tag: `damage`, `heal`, `shield`, `burn`, `stun`, `seconds`, `bonus`, `push`, `chain`, `chargeSeconds`.
+
+**Tooltips.** Hovering an ability in the game explains it. The engine works the text out from the tags and numbers, so a tooltip is always true to what the ability does, and it lists the tags underneath. To add a sentence of your own, give the ability `about: "..."`.
 
 **Palettes.** A class can list the tags it is allowed to use in `palette`. That is what makes a Knight feel different from a Mage. An ability that steps outside its class's palette still works, and a note appears on screen.
 
@@ -146,12 +150,13 @@ game.on("defeat", enemy => {
 | `"ability"` | An ability is used | the ability and its target |
 | `"equip"` | An item is put on | the item's id and its slot |
 | `"unequip"` | An item is taken off | the item's id and its slot |
+| `"discard"` | The player throws an item away | the item's id |
 
 Tools a rule can use:
 
 | Tool | What it does |
 |---|---|
-| `game.hero` | The hero: `.health`, `.energy`, `.lift`, `.alive`, `.group.position` |
+| `game.hero` | The hero: `.health`, `.energy`, `.lift`, `.alive`, `.group.position`, `.bag` (a list of item ids), `.gear` (what is worn in each slot) |
 | `game.enemies`, `game.target` | Every enemy, and the one currently targeted |
 | `game.time`, `game.defeated` | Seconds played, and enemies beaten |
 | `game.say(text, seconds)` | Show a message. Messages take turns, so one never hides another. |
@@ -163,6 +168,8 @@ Tools a rule can use:
 | `game.shieldHero(amount, seconds)` | Give the hero a shield |
 | `game.affect(who, "stun", seconds)` | Put a status effect on an enemy or the hero |
 | `game.giveItem(id)` | Put an item in the bag |
+| `game.removeItem(id)` | Take one of an item out of the bag. Gives `true` if there was one. |
+| `game.equip(placeInBag)`, `game.unequip(slot)` | Put an item on, or take one off |
 | `game.randomItem()` | Pick an item id the way a random drop would |
 | `game.abilities` | The abilities on the hotbar right now, including any from items |
 | `game.addProp(name, x, z, scale)` | Place a prop, such as `"coin"` or `"chest"` |
@@ -225,6 +232,7 @@ Add a healing potion on the Q key that heals 30 and can be used once every 20 se
 | "... did not load" | A name in a list is misspelt | Compare it with the manual inside `index.html`. |
 | "Your ... rule has a mistake" | A rule has an error. The game keeps running. | Copy the message to the AI and ask it to fix that rule. |
 | "... has a tag the engine does not know" | A tag is misspelt | Compare it with the tag table above. |
+| The AI's new feature does nothing | It guessed a name the engine does not have, such as `hero.inventory` | Tell it to use only the names in the manual at the top of the file. The bag is `game.hero.bag`. |
 | "... is outside the ... palette" | An ability uses a tag its class does not list | Add the tag to the palette, or pick a different tag. |
 
 ## What the engine cannot do from the game file
@@ -239,6 +247,7 @@ The AI helper cannot see or change the engine. A change to how enemies think, or
 
 ## Versions
 
+- **v1.3**: a ✕ in the bag to throw items away, the `"discard"` rule and `game.removeItem`, and tooltips that explain each ability from its tags. Games written for earlier versions run unchanged.
 - **v1.2**: items that grant an ability while worn, item rarity (common, rare, legendary) with weighted drops, tints, a gold chest and beam for legendary drops, and `"equip"` / `"unequip"` rules. Games written for v1.0 and v1.1 run unchanged.
 - **v1.1**: abilities built from tags, status effects (burn, slow, stun, weaken, knockback), shields, class palettes, custom abilities, enemy attacks that inflict effects, and messages that take turns. Games written for v1.0 run unchanged.
 - **v1.0**: class picker, four classes, enemies that chase, leash and respawn, loot chests, bag and visible gear, quests, a boss attack with a warning circle, and the rules API.
