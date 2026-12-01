@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RPG ENGINE  v1.1
+   RPG ENGINE  v1.2
    A small 3D adventure engine for classroom games that are built to be remixed.
    The game itself (classes, enemies, items, quests) lives in the page that
    imports this file. This file is the part nobody needs to rewrite.
@@ -18,7 +18,7 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { ImprovedNoise } from "three/addons/math/ImprovedNoise.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 
-export const VERSION = "1.1";
+export const VERSION = "1.2";
 
 // ---- Where the 3D files live. Everything is asked for by name, never by address ----
 const PACKS = {
@@ -46,6 +46,9 @@ const MOVES = {
 const SLOT_OF_BONE = { handslotr: "weapon", handslotl: "offhand", head: "head", chest: "back" };
 const HAND_OF_SLOT = { weapon: "r", offhand: "l" };
 const SLOT_NAMES = { weapon: "Weapon", offhand: "Off-hand", head: "Head", back: "Back" };
+// How often each rarity drops (a bigger number drops more often) and the colour of its name.
+const RARITY = { common: { weight: 6, color: "" }, rare: { weight: 3, color: "#7cc4ff" }, legendary: { weight: 1, color: "#ffb347" } };
+const rarityOf = item => (item && RARITY[item.rarity] ? item.rarity : "common");
 
 const DEFAULTS = {
   title: "My RPG", energyPerSecond: 5, healthPerSecond: 2, restSeconds: 5, heroRespawnSeconds: 3,
@@ -75,6 +78,7 @@ const STYLE = `
   .ability { position: relative; width: 100px; height: 58px; padding: 6px; border: 2px solid #b9a269; border-radius: 6px; background: #26302c; color: #fff; font: inherit; cursor: pointer; overflow: hidden; }
   .ability b { color: #ffdf75; } .ability small { display: block; color: #a8dfff; }
   .ability i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: #000b; }
+  .ability.granted { border-color: #ffb347; box-shadow: inset 0 0 10px #ffb34766; }
   .pick { width: 150px; height: auto; padding: 12px 6px; margin: 4px; font-size: 16px; }
   #bagButton { position: absolute; right: 14px; bottom: 14px; pointer-events: auto; padding: 8px 12px; border: 2px solid #b9a269; border-radius: 6px; background: #26302c; color: #fff; font: inherit; cursor: pointer; }
   #bag { position: absolute; right: 14px; bottom: 60px; width: 260px; padding: 10px; pointer-events: auto; border: 2px solid #b9a269; border-radius: 8px; background: #1b2420ee; text-shadow: none; }
@@ -233,11 +237,18 @@ export function startGame(game = {}) {
     actor.anim = move; actor.acting = once;
   }
   // Put a loose item in a hand ("r" or "l"), placed the way the characters' own gear is.
-  function hold(actor, hand, propName) {
+  function tinted(material, tint) {                      // a recoloured, softly glowing copy of a material
+    const copy = material.clone();
+    copy.color.set(tint);
+    if (copy.emissive) { copy.emissive.set(tint); copy.emissiveIntensity = 0.45; }
+    return copy;
+  }
+  function hold(actor, hand, propName, tint) {
     if (actor.held[hand]) actor.held[hand].removeFromParent();
     actor.held[hand] = null;
     if (!propName || !loaded[propName]) return;
     const item = loaded[propName].scene.clone(true);
+    if (tint) item.traverse(part => { if (part.isMesh) part.material = tinted(part.material, tint); });
     if (hand === "r") { item.rotation.y = Math.PI; item.position.y = 0.03; }
     actor.group.getObjectByName("handslot" + hand).add(item);
     actor.held[hand] = item;
@@ -274,7 +285,8 @@ export function startGame(game = {}) {
   // ---- The hero ----
   function makeHero() {
     hero = makeActor(ME.file, 1, null);
-    Object.assign(hero, { health: ME.health, energy: ME.energy, lift: 0, lastHit: -99, respawnAt: 0, cooldowns: ME.abilities.map(() => 0),
+    Object.assign(hero, { health: ME.health, energy: ME.energy, lift: 0, lastHit: -99, respawnAt: 0,
+      abilities: [...ME.abilities], cooldowns: ME.abilities.map(() => 0),
       shield: 0, shieldUntil: 0, empowerUntil: 0, charging: null, status: {},
       bag: [], gear: { weapon: null, offhand: null, head: null, back: null } });
     hero.group.position.set(0, heightAt(0, 0), 0);
@@ -478,17 +490,33 @@ export function startGame(game = {}) {
     "burn", "slow", "stun", "weaken", "knockback", "dash", "swap", "execute", "desperate", "opener", "combo", "charge"];
   const OLD_TYPES = { melee: ["melee", "single", "strike"], bolt: ["bolt", "single", "strike"], area: ["area", "strike"], heal: ["self", "heal"] };
   const NEEDS_TARGET = ["single", "melee", "bolt", "chain", "strike", "burn", "slow", "stun", "weaken", "knockback", "dash", "swap"];
-  function checkAbilities(cls) {
-    for (const ability of cls.abilities) {
-      ability.tags = ability.tags || OLD_TYPES[ability.type] || [];
-      for (const tag of ability.tags) {
-        if (!TAGS.includes(tag)) say(`${ability.name} has a tag the engine does not know: "${tag}"`, 6);
-        else if (cls.palette && !cls.palette.includes(tag)) say(`${ability.name} uses "${tag}", which is outside the ${cls.name} palette`, 6);
-      }
+  function checkTags(ability, palette, owner) {
+    ability.tags = ability.tags || OLD_TYPES[ability.type] || [];
+    for (const tag of ability.tags) {
+      if (!TAGS.includes(tag)) say(`${ability.name} has a tag the engine does not know: "${tag}"`, 6);
+      else if (palette && !palette.includes(tag)) say(`${ability.name} uses "${tag}", which is outside the ${owner} palette`, 6);
     }
   }
+  function checkAbilities(cls) {
+    for (const ability of cls.abilities) checkTags(ability, cls.palette, cls.name);
+    // Abilities that come from items may use any tag: stepping outside the palette is what makes them special.
+    for (const item of Object.values(ITEMS)) for (const ability of [].concat(item.grants || [])) checkTags(ability, null, item.name);
+  }
+  // The hero's abilities are the class's own plus whatever the gear being worn grants.
+  function refreshAbilities(announce) {
+    const before = hero.abilities;
+    before.forEach((ability, index) => { ability.readyAt = hero.cooldowns[index]; });       // a wait survives taking the item off
+    const granted = Object.values(hero.gear).flatMap(id => (id && ITEMS[id].grants ? [].concat(ITEMS[id].grants) : []));
+    hero.abilities = [...ME.abilities, ...granted];
+    hero.cooldowns = hero.abilities.map(ability => ability.readyAt || 0);
+    if (announce) {
+      for (const ability of hero.abilities) if (!before.includes(ability)) say(`New ability: ${ability.name} (key ${hero.abilities.indexOf(ability) + 1})`, 3);
+      for (const ability of before) if (!hero.abilities.includes(ability)) say(`${ability.name} is gone`, 2);
+    }
+    drawHotbar();
+  }
   function useAbility(index) {
-    const ability = hero && ME.abilities[index];
+    const ability = hero && hero.abilities[index];
     if (!ability || !hero.alive) return;
     if (has(hero, "stun")) return hint("You are stunned");
     if (hero.charging) return hint("Still charging " + hero.charging);
@@ -636,33 +664,48 @@ export function startGame(game = {}) {
   }
 
   // ---- Loot, bag and gear ----
+  const drops = [];                                       // chests lying in the world
+  function randomItem() {                                // rarer items come up less often
+    const pool = Object.keys(ITEMS).filter(key => !ITEMS[key].bossOnly);
+    const weights = pool.map(key => ITEMS[key].weight ?? RARITY[rarityOf(ITEMS[key])].weight);
+    let roll = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
+    for (let i = 0; i < pool.length; i++) { roll -= weights[i]; if (roll < 0) return pool[i]; }
+    return pool[pool.length - 1];
+  }
   function dropLoot(enemy) {
     if (!hasItems) return;
     let id = enemy.type.drops;
     if (!id && !gotFirstDrop) { id = CONFIG.firstDrop || Object.keys(ITEMS).find(key => !ITEMS[key].bossOnly); gotFirstDrop = true; }
-    else if (!id && Math.random() < CONFIG.lootChance) {
-      const pool = Object.keys(ITEMS).filter(key => !ITEMS[key].bossOnly);
-      id = pool[Math.floor(Math.random() * pool.length)];
-    }
+    else if (!id && Math.random() < CONFIG.lootChance) id = randomItem();
     if (!id || !ITEMS[id] || !loaded.chest) return;
-    const at = enemy.group.position, chest = loaded.chest.scene.clone(true);
+    const legendary = rarityOf(ITEMS[id]) === "legendary";
+    const at = enemy.group.position, chest = (legendary && loaded.chest_gold ? loaded.chest_gold : loaded.chest).scene.clone(true);
     chest.scale.setScalar(0.6);
     chest.position.set(at.x + 1.2, heightAt(at.x + 1.2, at.z), at.z);
+    if (legendary) {                                      // a beam of light marks a legendary drop
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 40, 12), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.4, depthWrite: false }));
+      beam.position.y = 20;
+      chest.add(beam);
+      alert("A legendary item dropped!", 2.5);
+    }
     scene.add(chest);
+    const drop = { id, chest, legendary };
+    drops.push(drop);
+    const gone = () => { chest.removeFromParent(); drops.splice(drops.indexOf(drop), 1); return true; };
     let age = 0, nextNag = 0;
     effects.push(dt => {
       age += dt; chest.rotation.y = age * 1.2;
-      if (age > 60) { chest.removeFromParent(); return true; }
+      if (age > 60) return gone();
       if (!hero.alive || flat(hero.group.position, chest.position) > 2) return false;
       if (hero.bag.length >= CONFIG.bagSize) { if (T > nextNag) { hint("Your bag is full"); nextNag = T + 2; } return false; }
-      chest.removeFromParent(); giveItem(id); return true;
+      gone(); giveItem(id); return true;
     });
   }
   function giveItem(id) {
     if (!hero || !ITEMS[id]) return say(`There is no item called "${id}"`, 6);
     if (hero.bag.length >= CONFIG.bagSize) return say("Your bag is full");
     hero.bag.push(id);
-    say("Looted: " + ITEMS[id].name + ". Press I to open your bag.", 3);
+    say("Looted: " + ITEMS[id].name + (rarityOf(ITEMS[id]) === "common" ? "" : " (" + rarityOf(ITEMS[id]) + ")") + ". Press I to open your bag.", 3);
     drawBag();
     emit("loot", id);
   }
@@ -671,16 +714,21 @@ export function startGame(game = {}) {
     hero.gear[slot] = id;
     if (old) hero.bag[bagIndex] = old; else hero.bag.splice(bagIndex, 1);
     gearChanged(slot);
+    if (old) emit("unequip", old, slot);
+    emit("equip", id, slot);
   }
   function unequip(slot) {
     if (!hero.gear[slot]) return;
     if (hero.bag.length >= CONFIG.bagSize) return say("Your bag is full");
-    hero.bag.push(hero.gear[slot]); hero.gear[slot] = null;
+    const id = hero.gear[slot];
+    hero.bag.push(id); hero.gear[slot] = null;
     gearChanged(slot);
+    emit("unequip", id, slot);
   }
   function gearChanged(slot) {
     dressSlot(slot);
     hero.health = Math.min(hero.health, maxHealth());
+    refreshAbilities(true);
     drawBag();
   }
   // Show what is worn in one slot. With no item there, the class's own starting gear comes back.
@@ -688,12 +736,16 @@ export function startGame(game = {}) {
     const item = ITEMS[hero.gear[slot]], words = item ? [].concat(item.show || []) : [];
     for (const part of hero.parts) {
       if (part.slot !== slot) continue;
+      part.base = part.base || part.mesh.material;
       part.mesh.visible = item ? words.some(word => part.mesh.name.includes(word)) : (ME.wears || []).includes(part.mesh.name);
+      part.mesh.material = item && item.tint && part.mesh.visible ? tinted(part.base, item.tint) : part.base;
     }
-    if (HAND_OF_SLOT[slot]) hold(hero, HAND_OF_SLOT[slot], item && item.hold);
+    if (HAND_OF_SLOT[slot]) hold(hero, HAND_OF_SLOT[slot], item && item.hold, item && item.tint);
   }
   function describe(item) {
-    return ["damage", "health", "armor"].filter(stat => item[stat]).map(stat => "+" + item[stat] + " " + stat).join(", ");
+    const bonuses = ["damage", "health", "armor"].filter(stat => item[stat]).map(stat => "+" + item[stat] + " " + stat);
+    if (item.grants) bonuses.push("grants " + [].concat(item.grants).map(ability => ability.name).join(" and "));
+    return bonuses.join(", ");
   }
   function drawBag() {
     $("bagButton").hidden = !hasItems;
@@ -702,12 +754,14 @@ export function startGame(game = {}) {
     for (const slot in SLOT_NAMES) {
       const item = ITEMS[hero.gear[slot]], button = document.createElement("button");
       button.textContent = SLOT_NAMES[slot] + ": " + (item ? item.name + " (" + describe(item) + ")" : "nothing extra");
+      button.style.color = RARITY[rarityOf(item)].color;
       button.onclick = () => unequip(slot);
       $("gearBox").append(button);
     }
     hero.bag.forEach((id, index) => {
       const button = document.createElement("button");
       button.textContent = ITEMS[id].name + " (" + describe(ITEMS[id]) + ")";
+      button.style.color = RARITY[rarityOf(ITEMS[id])].color;
       button.onclick = () => equip(index);
       $("bagBox").append(button);
     });
@@ -752,17 +806,21 @@ export function startGame(game = {}) {
     if (!showing && waiting.length) show(waiting.shift());
     if (hintUntil && T >= hintUntil) { hintUntil = 0; $("note").textContent = ""; }
   }
-  function buildHud() {
-    $("heroName").textContent = ME.name;
-    ME.abilities.forEach((ability, index) => {
+  function drawHotbar() {
+    $("hotbar").innerHTML = "";
+    hero.abilities.forEach((ability, index) => {
       const button = document.createElement("button");
-      button.className = "ability";
+      button.className = "ability" + (ME.abilities.includes(ability) ? "" : " granted");     // gold edge = comes from an item
       button.innerHTML = `<b>${index + 1}</b> <span></span><small>${ability.energy ? ability.energy + " energy" : "free"}</small><i></i>`;
       button.children[1].textContent = ability.name;
-      button.onclick = () => { useAbility(index); button.blur(); };
+      button.onclick = () => { useAbility(hero.abilities.indexOf(ability)); button.blur(); };
       ability.cover = button.lastChild;
       $("hotbar").append(button);
     });
+  }
+  function buildHud() {
+    $("heroName").textContent = ME.name;
+    drawHotbar();
     $("bagButton").onclick = () => { toggleBag(); $("bagButton").blur(); };
     drawBag(); drawCorner();
   }
@@ -777,7 +835,7 @@ export function startGame(game = {}) {
       const at = target.group.position;
       targetRing.position.set(at.x, at.y + 0.15, at.z);
     }
-    ME.abilities.forEach((ability, index) => { ability.cover.style.height = Math.max(0, (hero.cooldowns[index] - T) / ability.cooldown * 100) + "%"; });
+    hero.abilities.forEach((ability, index) => { ability.cover.style.height = Math.max(0, (hero.cooldowns[index] - T) / (ability.cooldown || 1) * 100) + "%"; });
     $("heroStatus").textContent = [hero.shield > 0 && "Shield " + Math.ceil(hero.shield), T < hero.empowerUntil && "empowered", hero.charging && "charging", statusText(hero)].filter(Boolean).join(" · ");
     updateMessages();
   }
@@ -852,6 +910,7 @@ export function startGame(game = {}) {
     try {
       const props = Object.values(ITEMS).map(item => item.hold).filter(Boolean);
       if (hasItems) props.push("chest");
+      if (Object.values(ITEMS).some(item => rarityOf(item) === "legendary")) props.push("chest_gold");
       await Promise.all([load(ME.file, characterUrl(ME.file)), ...Object.values(ENEMY_TYPES).map(loadEnemyType), ...props.map(name => load(name, propUrl(name)))]);
       checkAbilities(ME);
       makeHero();
@@ -882,6 +941,7 @@ export function startGame(game = {}) {
     on(name, rule) { (listeners[name] = listeners[name] || []).push(rule); return api; },
     get hero() { return hero; }, get me() { return ME; }, get target() { return target; }, get time() { return T; },
     get defeated() { return defeated; }, get quest() { return [questIndex, questCount]; }, get keys() { return keys; },
+    get abilities() { return hero ? hero.abilities : []; }, get drops() { return drops; }, randomItem,
     get messages() { return [showing && showing.text, ...waiting.map(message => message.text)].filter(Boolean); },
     say, alert, hint, corner, heightAt, distance: (a, b) => flat(place(a), place(b)),
     spawnEnemy: (typeKey, x, z) => spawnEnemy(typeKey, x, z, false), damageEnemy, damageHero, healHero, shieldHero, affect, has, giveItem, equip, unequip, useAbility, setTarget,
