@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RPG ENGINE  v1.4
+   RPG ENGINE  v1.5
    A small 3D adventure engine for classroom games that are built to be remixed.
    The game itself (classes, enemies, items, quests) lives in the page that
    imports this file. This file is the part nobody needs to rewrite.
@@ -18,7 +18,7 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { ImprovedNoise } from "three/addons/math/ImprovedNoise.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 
-export const VERSION = "1.4";
+export const VERSION = "1.5";
 
 // ---- Where the 3D files live. Everything is asked for by name, never by address ----
 const PACKS = {
@@ -63,6 +63,8 @@ const WRONG_GAME = { inventory: "game.hero.bag", bag: "game.hero.bag", equipment
   quests: "game.QUESTS", items: "game.ITEMS", classes: "game.CLASSES", config: "game.CONFIG", emit: "a rule (the engine sends the events; you cannot send your own)" };
 const WRONG_HERO = { inventory: "game.hero.bag", items: "game.hero.bag", equipment: "game.hero.gear", equipped: "game.hero.gear", hp: "game.hero.health",
   mana: "game.hero.energy", position: "game.hero.group.position", mesh: "game.hero.group", model: "game.hero.group", maxHealth: "game.me.health", class: "game.me" };
+const WRONG_ENEMY = { name: "enemy.type.name", kind: "enemy.typeKey", id: "enemy.typeKey", key: "enemy.typeKey", hp: "enemy.health",
+  maxHealth: "enemy.type.health", position: "enemy.group.position", mesh: "enemy.group", model: "enemy.group" };
 const WRONG_SETTINGS = {
   "CONFIG": { name: "title", trees: "treeCount", rocks: "rockCount", size: "mapSize", hills: "hillHeight", sky: "skyColor", grass: "grassColor", dropChance: "lootChance", inventorySize: "bagSize", bagSlots: "bagSize" },
   "a class": { hp: "health", maxHealth: "health", mana: "energy", model: "file", moveSpeed: "speed", description: "about", skills: "abilities", equipment: "wears" },
@@ -124,7 +126,7 @@ const STYLE = `
   #bag .discard { flex: none; min-width: 28px; text-align: center; color: #ff9c8a; }
   #bag .discard.sure { background: #7a2620; border-color: #ff9c8a; color: #fff; }
   #stats { margin-top: 6px; font-size: 12px; color: #cfe; }
-  #overlay { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; padding: 30px; background: #101a20cc; font-size: 28px; font-weight: bold; text-align: center; }
+  #overlay { position: fixed; inset: 0; z-index: 100000; display: grid; place-items: center; padding: 30px; background: #101a20cc; font-size: 28px; font-weight: bold; text-align: center; }
   .nameplate { width: 120px; text-align: center; font-size: 12px; font-weight: bold; text-shadow: 1px 1px 2px #000; }
   .nameplate i { display: block; height: 6px; margin-top: 2px; border: 1px solid #000; background: #df3e3e; }
   .nameplate small { display: block; font-weight: normal; color: #ffe9a8; }
@@ -436,12 +438,13 @@ export function startGame(game = {}) {
   // ---- Enemies. Each is always in one state: "idle", "chase", "home" or "dead" ----
   async function spawnEnemy(typeKey, x, z, withBeacon) {
     const type = ENEMY_TYPES[typeKey];
-    if (!type) return say(`There is no enemy type called "${typeKey}"`, 6);
+    if (!type) { note(`There is no enemy type called "${typeKey}". The enemy types are: ${Object.keys(ENEMY_TYPES).join(", ")}.`); return say(`There is no enemy type called "${typeKey}"`, 6); }
     try { await loadEnemyType(type); } catch (error) { return say(error.message, 8); }
     const enemy = makeActor(modelOf(type), type.size || 1, type.tint);
     Object.assign(enemy, { typeKey, type, health: type.health, state: "idle", home: new THREE.Vector3(x, heightAt(x, z), z), nextAttack: 0, nextPound: 0, pound: null, diedAt: 0 });
     enemy.group.position.copy(enemy.home);
     enemy.group.userData.enemy = enemy;
+    guard(enemy, "enemy", WRONG_ENEMY);
     const hands = handsOf(type.holds);
     for (const hand in hands) hold(enemy, hand, hands[hand]);
     const plate = document.createElement("div");
@@ -724,7 +727,8 @@ export function startGame(game = {}) {
   }
   function floatText(where, text, color = "#ffffff") {
     const at = place(where), div = document.createElement("div");
-    div.className = "float"; div.textContent = text; div.style.color = color;
+    div.className = "float"; div.textContent = text;
+    div.style.color = typeof color === "number" ? "#" + color.toString(16).padStart(6, "0") : color;   // 0xffdf63 and "#ffdf63" both work
     const label = new CSS2DObject(div);
     label.position.set(at.x, at.y + (where.height || 2), at.z);
     scene.add(label);
@@ -783,13 +787,14 @@ export function startGame(game = {}) {
       gone(); giveItem(id); return true;
     });
   }
-  function giveItem(id) {
-    if (!hero || !ITEMS[id]) return say(`There is no item called "${id}"`, 6);
-    if (hero.bag.length >= CONFIG.bagSize) return say("Your bag is full");
+  function giveItem(id) {                                // gives true if the item went into the bag, false if it could not
+    if (!hero || !ITEMS[id]) { note(`There is no item called "${id}". The items are: ${Object.keys(ITEMS).join(", ")}.`); say(`There is no item called "${id}"`, 6); return false; }
+    if (hero.bag.length >= CONFIG.bagSize) { say("Your bag is full"); return false; }
     hero.bag.push(id);
     say("Looted: " + ITEMS[id].name + (rarityOf(ITEMS[id]) === "common" ? "" : " (" + rarityOf(ITEMS[id]) + ")") + ". Press I to open your bag.", 3);
     drawBag();
     emit("loot", id);
+    return true;
   }
   function discard(bagIndex) {                           // the player throws an item away for good
     const id = hero.bag[bagIndex];
