@@ -10,15 +10,36 @@
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
 } }
 </script>
+<script>
+// If a mistake stops the game from starting, say so on the page so it can be copied to the AI.
+addEventListener("error", event => {
+  if (document.getElementById("hud")) return;
+  const note = document.body.appendChild(document.createElement("p"));
+  note.style.cssText = "font: 16px Arial; padding: 20px";
+  note.textContent = "The game could not start. Copy this to the AI and ask it to fix it: " + event.message + " (line " + event.lineno + ")";
+});
+</script>
 </head>
 <body>
 <script type="module">
 /* ==========================================================================
    MY RPG  -  built on the RPG Engine library (the import line below).
-   The engine draws the world and runs the fights. THIS file is the game:
-   change the lists, then add your own rules at the bottom.
+   The engine draws the world and runs the fights. THIS file is the game.
 
-   THE ENGINE'S MANUAL (for you, and for the AI helping you)
+   TO THE AI HELPING WITH THIS FILE: read this before every change. The student will simply ask for a feature.
+     1. Look for a lever first: a setting in a list (EVERY SETTING, below). Most requests are one new row or one changed number.
+     2. If no setting fits, write a rule with game.on and the Tools below.
+     3. If the engine has no tool for it, build it as its own block under MY OWN FEATURES at the bottom of the script,
+        with your own HTML, CSS and variables. Reach into the engine only through names in this manual.
+     Where requests usually go:
+        a new enemy, boss, class, ability, item, or quest to defeat something   ->  a row in a list
+        "when this happens, do that" (heal on a defeat, a message on loot)      ->  a rule
+        coins, score, timer, potion, shop, talking characters, dialogue boxes   ->  a MY OWN FEATURES block, driven by rules
+     If a name is not in this manual it does not exist. Never invent an engine name, and never change the import line.
+     Keep this manual and every existing block. Change only what was asked, and keep additions short: this file must stay small.
+     Afterwards, tell the student in one or two sentences which list, rule or block you changed.
+
+   THE ENGINE'S MANUAL
    Lists it reads:  CONFIG  CLASSES  ENEMY_TYPES  SPAWNS  ITEMS  QUESTS
    EVERY SETTING each list understands. These are the levers. Anything not named here is ignored.
      CONFIG:      title  hillHeight  treeCount  rockCount  mapSize  skyColor  grassColor  lootChance  firstDrop (an item id)  bagSize
@@ -30,8 +51,8 @@
      ITEMS:       name  slot  damage  health  armor  hold  show  rarity  tint  grants  weight  bossOnly
      QUESTS:      title  kill (an enemy type)  count  spawn: [type, x, z]  message.   Done in order, as many as you like.
                   The only kind of quest is "defeat count of kill". Any other goal needs a rule.
-   NOT BUILT IN:  talking characters, dialogue boxes, shops, saving, quests that are not "defeat".
-                  Build those with rules and your own HTML, or say it cannot be done. Never invent an engine name.
+   NOT BUILT IN:  talking characters, dialogue boxes, shops, quests that are not "defeat". Build those as your own features.
+                  Saving between visits cannot be done here.
    ABILITIES are built from TAGS. Mix 2 to 4. Main numbers: amount, range, cooldown, energy.
      Reach:    melee (hits the target now)   bolt (a ball flies to it)   area (everyone within range)   chain (jumps on to 2 more at half strength)
      Effect:   strike (damage)   heal   shield (soaks up damage)   empower (you deal +50% for a while)   cure (clears effects on you)
@@ -71,8 +92,9 @@
      game.quest ([which quest you are on, progress])   game.me (the chosen class)   game.abilities (on the hotbar now)
      game.has(who, "burn")   game.setTarget(enemy)   game.useAbility(placeOnHotbar)   game.randomItem()
 
-   GOING FURTHER: this page is yours, so you are not limited to the lists and rules.
-     Add your own HTML and CSS. The engine's display uses  #hud  #heroFrame  #targetFrame  #corner  #message  #hotbar  .ability  #bag  #gearBox  #bagBox
+   YOUR OWN FEATURES: this page is yours, so you are not limited to the lists and rules.
+     Your own HTML needs  position: fixed  and a z-index above 5 to sit over the game.
+     The engine's display uses  #hud  #heroFrame  #targetFrame  #corner  #message  #hotbar  .ability  #bag  #gearBox  #bagBox
      Add your own 3D objects with game.THREE and game.scene. Change game.hero.group or game.scene.background.
      Add other libraries with a <script> tag in the head.
    ========================================================================== */
@@ -189,6 +211,9 @@ game.on("update", seconds => {
   hero.lift = Math.max(0, hero.lift + jumpSpeed * seconds);
   jumpSpeed = hero.lift === 0 ? 0 : jumpSpeed - 20 * seconds;
 });
+
+// ============================ MY OWN FEATURES ============================
+// Anything the engine does not have goes here, each feature as its own block.
 </script>
 </body>
 </html>
