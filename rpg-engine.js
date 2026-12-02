@@ -62,7 +62,7 @@ const WRONG_GAME = { inventory: "game.hero.bag", bag: "game.hero.bag", equipment
   message: "game.say(text, seconds)", showMessage: "game.say(text, seconds)", notify: "game.say(text, seconds)", heal: "game.healHero(amount)",
   quests: "game.QUESTS", items: "game.ITEMS", classes: "game.CLASSES", config: "game.CONFIG", emit: "a rule (the engine sends the events; you cannot send your own)" };
 const WRONG_HERO = { inventory: "game.hero.bag", items: "game.hero.bag", equipment: "game.hero.gear", equipped: "game.hero.gear", hp: "game.hero.health",
-  mana: "game.hero.energy", position: "game.hero.group.position", mesh: "game.hero.group", model: "game.hero.group", maxHealth: "game.me.health", class: "game.me" };
+  mana: "game.hero.energy", position: "game.hero.group.position", mesh: "game.hero.group", model: "game.hero.group", class: "game.me" };
 const WRONG_ENEMY = { name: "enemy.type.name", kind: "enemy.typeKey", id: "enemy.typeKey", key: "enemy.typeKey", hp: "enemy.health",
   maxHealth: "enemy.type.health", position: "enemy.group.position", mesh: "enemy.group", model: "enemy.group" };
 const WRONG_SETTINGS = {
@@ -369,6 +369,7 @@ export function startGame(game = {}) {
   function makeHero() {
     hero = makeActor(ME.file, 1, null);
     guard(hero, "game.hero", WRONG_HERO);
+    Object.defineProperty(hero, "maxHealth", { get: maxHealth, configurable: true });   // the class's health plus what the gear adds
     Object.assign(hero, { health: ME.health, energy: ME.energy, lift: 0, lastHit: -99, respawnAt: 0,
       abilities: [...ME.abilities], cooldowns: ME.abilities.map(() => 0),
       shield: 0, shieldUntil: 0, empowerUntil: 0, charging: null, status: {},
@@ -424,10 +425,13 @@ export function startGame(game = {}) {
     $("overlay").textContent = "You fell"; $("overlay").hidden = false;
     emit("fall");
   }
+  // Gives back how much health was really added: 0 means the hero was already full.
   function healHero(amount) {
-    if (!hero || !hero.alive) return;
+    if (!hero || !hero.alive) return 0;
+    const before = hero.health;
     hero.health = Math.min(maxHealth(), hero.health + amount);
     floatText(hero, "+" + amount, "#8dff98");
+    return hero.health - before;
   }
   function shieldHero(amount, seconds = 8) {
     if (!hero || !hero.alive) return;
