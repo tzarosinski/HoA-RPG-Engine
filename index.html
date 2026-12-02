@@ -36,6 +36,7 @@ addEventListener("error", event => {
         "when this happens, do that" (heal on a defeat, a message on loot)      ->  a rule
         coins, score, timer, potion, shop, talking characters, dialogue boxes   ->  a MY OWN FEATURES block, driven by rules
      If a name is not in this manual it does not exist. Never invent an engine name, and never change the import line.
+     If the student pastes a message from the game ("... is not an engine name", "... has a mistake"), fix exactly that.
      Keep this manual and every existing block. Change only what was asked, and keep additions short: this file must stay small.
      Afterwards, tell the student in one or two sentences which list, rule or block you changed.
 
@@ -49,7 +50,7 @@ addEventListener("error", event => {
                   inflicts (with seconds, burn)   pound: { every, warning, radius, damage }
      SPAWNS:      [type, x, z]   The map runs from -mapSize/2 to +mapSize/2 each way.
      ITEMS:       name  slot  damage  health  armor  hold  show  rarity  tint  grants  weight  bossOnly
-     QUESTS:      title  kill (an enemy type)  count  spawn: [type, x, z]  message.   Done in order, as many as you like.
+     QUESTS:      title  kill (an enemy type)  count  spawn: [type, x, z]  message  reward (an item id).   Done in order, as many as you like.
                   The only kind of quest is "defeat count of kill". Any other goal needs a rule.
    NOT BUILT IN:  talking characters, dialogue boxes, shops, quests that are not "defeat". Build those as your own features.
                   Saving between visits cannot be done here.
@@ -99,7 +100,7 @@ addEventListener("error", event => {
      Add other libraries with a <script> tag in the head.
    ========================================================================== */
 
-import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.3/rpg-engine.js";
+import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.4/rpg-engine.js";
 
 // The world.
 const CONFIG = {

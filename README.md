@@ -42,10 +42,25 @@ The engine draws the world and runs the fights. Your game is one short file that
 The starter game already contains this line. It only needs changing if you host your own copy of the engine.
 
 ```js
-import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.3/rpg-engine.js";
+import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.4/rpg-engine.js";
 ```
 
-`@v1.3` pins the version. Games built on an earlier version keep working unchanged, and they can move to `v1.3` by changing only this line.
+`@v1.4` pins the version. Games built on an earlier version keep working unchanged, and they can move to `v1.4` by changing only this line.
+
+## Students just ask for a feature
+
+Students do not need to know the engine to prompt well. Two things do that work for them.
+
+**The file tells the AI where things go.** The comment at the top of `index.html` is written to the AI helper, which re-reads it on every change. It says to look for a setting in a list first, then to write a rule, and otherwise to build the feature as its own block under `MY OWN FEATURES`, and never to invent an engine name.
+
+**Wrong guesses show up on screen.** The AI cannot see the engine, so it sometimes guesses a name that does not exist. The game lists each one in a "Something needs fixing" box, with the right name where it knows it and a button that copies the list. The student pastes that to the AI.
+
+| What the AI guessed | What the box says |
+|---|---|
+| `game.on("death", ...)` | There is no "death" event, so that rule will never run. Use "defeat" (an enemy) or "fall" (the hero). |
+| `game.hero.inventory` | game.hero.inventory is not an engine name. Use game.hero.bag. |
+| `hp: 60` on an enemy type | "hp" is not a setting for an enemy type (bones). Use health. |
+| A mistake in a rule or in the page's own code | The error message |
 
 ## What students change
 
@@ -60,7 +75,7 @@ Each list is plain data. Every name a list can use is in the manual inside `inde
 | `ENEMY_TYPES` | Kinds of enemy: size, health, damage, what they hold, boss attacks |
 | `SPAWNS` | Where enemies start |
 | `ITEMS` | Gear and its bonuses |
-| `QUESTS` | Goals, in order, and what each one triggers |
+| `QUESTS` | Goals, in order, and what each one triggers. A quest is "defeat `count` of `kill`", and can carry a `reward` (an item id). |
 
 ### Abilities are built from tags
 
@@ -229,6 +244,8 @@ Add a healing potion on the Q key that heals 30 and can be used once every 20 se
 | What you see | Likely cause | What to do |
 |---|---|---|
 | A blank screen | The engine address is wrong | Open the address in a browser. You should see code. |
+| "The game could not start" | A mistake in the file stops it before the game begins | Copy the message to the AI and ask it to fix it. |
+| A "Something needs fixing" box | The AI used a name the engine does not have | Press "Copy for the AI" and paste it into the chat. |
 | "... did not load" | A name in a list is misspelt | Compare it with the manual inside `index.html`. |
 | "Your ... rule has a mistake" | A rule has an error. The game keeps running. | Copy the message to the AI and ask it to fix that rule. |
 | "... has a tag the engine does not know" | A tag is misspelt | Compare it with the tag table above. |
@@ -247,6 +264,7 @@ The AI helper cannot see or change the engine. A change to how enemies think, or
 
 ## Versions
 
+- **v1.4**: wrong guesses by the AI (events, tools, settings) and mistakes in the page's code are listed on screen with a copy button, and quests can give a `reward`. Games written for earlier versions run unchanged.
 - **v1.3**: a ✕ in the bag to throw items away, the `"discard"` rule and `game.removeItem`, and tooltips that explain each ability from its tags. Games written for earlier versions run unchanged.
 - **v1.2**: items that grant an ability while worn, item rarity (common, rare, legendary) with weighted drops, tints, a gold chest and beam for legendary drops, and `"equip"` / `"unequip"` rules. Games written for v1.0 and v1.1 run unchanged.
 - **v1.1**: abilities built from tags, status effects (burn, slow, stun, weaken, knockback), shields, class palettes, custom abilities, enemy attacks that inflict effects, and messages that take turns. Games written for v1.0 run unchanged.
