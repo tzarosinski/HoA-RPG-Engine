@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RPG ENGINE  v1.3
+   RPG ENGINE  v1.4
    A small 3D adventure engine for classroom games that are built to be remixed.
    The game itself (classes, enemies, items, quests) lives in the page that
    imports this file. This file is the part nobody needs to rewrite.
@@ -18,7 +18,7 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { ImprovedNoise } from "three/addons/math/ImprovedNoise.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 
-export const VERSION = "1.3";
+export const VERSION = "1.4";
 
 // ---- Where the 3D files live. Everything is asked for by name, never by address ----
 const PACKS = {
@@ -49,6 +49,29 @@ const SLOT_NAMES = { weapon: "Weapon", offhand: "Off-hand", head: "Head", back: 
 // How often each rarity drops (a bigger number drops more often) and the colour of its name.
 const RARITY = { common: { weight: 6, color: "" }, rare: { weight: 3, color: "#7cc4ff" }, legendary: { weight: 1, color: "#ffb347" } };
 const rarityOf = item => (item && RARITY[item.rarity] ? item.rarity : "common");
+
+// ---- Wrong guesses ----
+// An AI helper that cannot see this file sometimes guesses a name. These are the usual guesses and the real names,
+// so a wrong guess puts a note on screen instead of quietly doing nothing.
+const EVENTS = ["start", "update", "key", "defeat", "hurt", "fall", "loot", "quest", "ability", "equip", "unequip", "discard"];
+const WRONG_EVENTS = { death: '"defeat" (an enemy) or "fall" (the hero)', die: '"defeat" (an enemy) or "fall" (the hero)', kill: '"defeat"', enemyDefeated: '"defeat"',
+  enemyDeath: '"defeat"', pickup: '"loot"', collect: '"loot"', item: '"loot"', tick: '"update"', frame: '"update"', keydown: '"key"', keypress: '"key"', damage: '"hurt"',
+  hit: '"hurt"', questComplete: '"quest"', cast: '"ability"', attack: '"ability"', ready: '"start"', load: '"start"', init: '"start"', drop: '"discard"' };
+const WRONG_GAME = { inventory: "game.hero.bag", bag: "game.hero.bag", equipment: "game.hero.gear", player: "game.hero", character: "game.hero",
+  addItem: "game.giveItem(id)", deleteItem: "game.removeItem(id)", dropItem: "game.removeItem(id)", spawn: "game.spawnEnemy(type, x, z)", addEnemy: "game.spawnEnemy(type, x, z)",
+  message: "game.say(text, seconds)", showMessage: "game.say(text, seconds)", notify: "game.say(text, seconds)", heal: "game.healHero(amount)",
+  quests: "game.QUESTS", items: "game.ITEMS", classes: "game.CLASSES", config: "game.CONFIG", emit: "a rule (the engine sends the events; you cannot send your own)" };
+const WRONG_HERO = { inventory: "game.hero.bag", items: "game.hero.bag", equipment: "game.hero.gear", equipped: "game.hero.gear", hp: "game.hero.health",
+  mana: "game.hero.energy", position: "game.hero.group.position", mesh: "game.hero.group", model: "game.hero.group", maxHealth: "game.me.health", class: "game.me" };
+const WRONG_SETTINGS = {
+  "CONFIG": { name: "title", trees: "treeCount", rocks: "rockCount", size: "mapSize", hills: "hillHeight", sky: "skyColor", grass: "grassColor", dropChance: "lootChance", inventorySize: "bagSize", bagSlots: "bagSize" },
+  "a class": { hp: "health", maxHealth: "health", mana: "energy", model: "file", moveSpeed: "speed", description: "about", skills: "abilities", equipment: "wears" },
+  "an ability": { cost: "energy", manaCost: "energy", energyCost: "energy", cd: "cooldown", cooldownSeconds: "cooldown", animation: "move", anim: "move", description: "about", radius: "range" },
+  "an enemy type": { hp: "health", maxHealth: "health", dmg: "damage", attackDamage: "damage", range: "attackRange", attackSpeed: "attackEvery", scale: "size", color: "tint",
+    aggroRange: "wakeRange", loot: "drops", drop: "drops", weapon: "holds", respawnTime: "respawn" },
+  "an item": { type: "slot", model: "hold", attack: "damage", defense: "armor", defence: "armor", hp: "health", ability: "grants", color: "tint", legendary: 'rarity: "legendary"' },
+  "a quest": { name: "title", target: "kill", enemy: "kill", amount: "count", kills: "count", text: "message", description: "message", spawns: "spawn", rewards: "reward" },
+};
 
 const DEFAULTS = {
   title: "My RPG", energyPerSecond: 5, healthPerSecond: 2, restSeconds: 5, heroRespawnSeconds: 3,
@@ -86,6 +109,10 @@ const STYLE = `
   #tip .tipAbout { font-style: italic; color: #e6e0c8; }
   #tip .tipFacts { margin-top: 6px; color: #a8dfff; }
   #tip .tipTags { color: #93a39b; }
+  #fixes { position: absolute; left: 14px; top: 118px; width: 300px; padding: 9px 10px; pointer-events: auto; border: 2px solid #ff9c8a; border-radius: 8px; background: #2a1917f2; text-shadow: none; font-size: 13px; }
+  #fixText { margin: 6px 0; padding: 6px; border: 1px solid #7a4a44; border-radius: 4px; background: #160e0d; color: #ffe9e4; font-size: 12px; line-height: 1.4; white-space: pre-wrap; user-select: text; cursor: text; }
+  #fixes button { padding: 4px 9px; border: 1px solid #ff9c8a; border-radius: 4px; background: #5a2a25; color: #fff; font: inherit; cursor: pointer; }
+  #fixClose { float: right; }
   .pick { width: 150px; height: auto; padding: 12px 6px; margin: 4px; font-size: 16px; }
   #bagButton { position: absolute; right: 14px; bottom: 14px; pointer-events: auto; padding: 8px 12px; border: 2px solid #b9a269; border-radius: 6px; background: #26302c; color: #fff; font: inherit; cursor: pointer; }
   #bag { position: absolute; right: 14px; bottom: 60px; width: 260px; padding: 10px; pointer-events: auto; border: 2px solid #b9a269; border-radius: 8px; background: #1b2420ee; text-shadow: none; }
@@ -117,6 +144,7 @@ const HUD = `
   <div id="bottom"><div id="hotbar"></div><div id="hint">Click the game first · WASD move · Drag mouse to look · Wheel zoom · Click or Tab to target · Number keys for abilities</div></div>
   <button id="bagButton" hidden>Bag (I)</button>
   <div id="tip" hidden></div>
+  <div id="fixes" hidden><b>Something needs fixing</b><button id="fixClose" title="Close">✕</button><div id="fixText"></div><button id="fixCopy">Copy for the AI</button></div>
   <div id="bag" hidden><b>Wearing</b> <small>(click to take off)</small><div id="gearBox"></div><b>Bag</b> <small>(click to put on, ✕ to throw away)</small><div id="bagBox"></div><div id="stats"></div></div>
 </div>
 <div id="overlay"></div>`;
@@ -138,9 +166,49 @@ export function startGame(game = {}) {
   function emit(name, ...details) {
     for (const rule of listeners[name] || []) {
       try { rule(...details); }
-      catch (error) { console.error(error); say(`Your "${name}" rule has a mistake: ${error.message}`, 8); }
+      catch (error) { console.error(error); say(`Your "${name}" rule has a mistake: ${error.message}`, 8); note(`Your "${name}" rule has a mistake: ${error.message}.`); }
     }
   }
+  // Notes about wrong guesses. Each one shows once.
+  // They collect in a box that stays on screen, with a button to copy them for the AI. Each one is listed once.
+  const fixes = [];
+  function note(text) {
+    if (fixes.includes(text)) return;
+    fixes.push(text); console.warn(text);
+    $("fixText").textContent = "Please fix this in my game:\n" + fixes.map(fix => "- " + fix).join("\n");
+    $("fixes").hidden = false;
+  }
+  $("fixClose").onclick = () => { $("fixes").hidden = true; };
+  $("fixCopy").onclick = async () => {
+    const box = $("fixText");
+    getSelection().selectAllChildren(box);                 // left selected, so Ctrl+C works even where copying is blocked
+    let copied = false;
+    try { copied = document.execCommand("copy"); } catch (error) { copied = false; }
+    if (!copied) try { await navigator.clipboard.writeText(box.textContent); copied = true; } catch (error) { copied = false; }
+    $("fixCopy").textContent = copied ? "Copied" : "Now press Ctrl+C";
+  };
+  // Reading a wrongly guessed name shows a note. It still reads as "nothing", and your own code may give the name a value.
+  function guard(object, label, names) {
+    for (const [wrong, right] of Object.entries(names)) {
+      if (wrong in object) continue;
+      Object.defineProperty(object, wrong, { configurable: true, enumerable: false,
+        get() { note(`${label}.${wrong} is not an engine name. Use ${right}.`); return undefined; },
+        set(value) { Object.defineProperty(object, wrong, { value, writable: true, configurable: true, enumerable: true }); } });
+    }
+  }
+  function checkSettings(kind, row, where) {
+    for (const key in row || {}) if (WRONG_SETTINGS[kind][key]) note(`"${key}" is not a setting for ${kind}${where ? " (" + where + ")" : ""}. Use ${WRONG_SETTINGS[kind][key]}.`);
+  }
+  function checkLists() {
+    checkSettings("CONFIG", game.CONFIG);
+    for (const key in CLASSES) { checkSettings("a class", CLASSES[key], key); for (const ability of CLASSES[key].abilities || []) checkSettings("an ability", ability, ability.name); }
+    for (const key in ENEMY_TYPES) checkSettings("an enemy type", ENEMY_TYPES[key], key);
+    for (const key in ITEMS) { checkSettings("an item", ITEMS[key], key); for (const ability of [].concat(ITEMS[key].grants || [])) checkSettings("an ability", ability, ability.name); }
+    for (const quest of QUESTS) checkSettings("a quest", quest, quest.title);
+  }
+  // A mistake anywhere else in the page's own code (a timer, a button, a block outside a rule) is shown too.
+  addEventListener("error", event => { if (event.message) note("A mistake in this page's code: " + event.message + "."); });
+  addEventListener("unhandledrejection", event => note("A mistake in this page's code: " + ((event.reason && event.reason.message) || event.reason) + "."));
 
   // ---- Scene, camera and the two renderers (3D picture + floating labels) ----
   const scene = new THREE.Scene();
@@ -298,6 +366,7 @@ export function startGame(game = {}) {
   // ---- The hero ----
   function makeHero() {
     hero = makeActor(ME.file, 1, null);
+    guard(hero, "game.hero", WRONG_HERO);
     Object.assign(hero, { health: ME.health, energy: ME.energy, lift: 0, lastHit: -99, respawnAt: 0,
       abilities: [...ME.abilities], cooldowns: ME.abilities.map(() => 0),
       shield: 0, shieldUntil: 0, empowerUntil: 0, charging: null, status: {},
@@ -826,6 +895,7 @@ export function startGame(game = {}) {
     if (++questCount < quest.count) return;
     if (quest.spawn) spawnEnemy(quest.spawn[0], quest.spawn[1], quest.spawn[2], true);
     say("Quest complete: " + quest.title + ". " + (quest.message || ""), 6);
+    for (const id of [].concat(quest.reward || [])) giveItem(id);          // a reward goes straight into the bag
     questIndex++; questCount = 0;
     emit("quest", quest);
   }
@@ -1059,15 +1129,21 @@ export function startGame(game = {}) {
   // ---- What your own rules can use ----
   const api = {
     VERSION, THREE, scene, camera, enemies, CONFIG, CLASSES, ENEMY_TYPES, ITEMS, QUESTS,
-    on(name, rule) { (listeners[name] = listeners[name] || []).push(rule); return api; },
+    on(name, rule) {
+      if (!EVENTS.includes(name)) note(`There is no "${name}" event, so that rule will never run. ` + (WRONG_EVENTS[name] ? `Use ${WRONG_EVENTS[name]}.` : "The events are: " + EVENTS.join(", ") + "."));
+      (listeners[name] = listeners[name] || []).push(rule); return api;
+    },
     get hero() { return hero; }, get me() { return ME; }, get target() { return target; }, get time() { return T; },
     get defeated() { return defeated; }, get quest() { return [questIndex, questCount]; }, get keys() { return keys; },
     get abilities() { return hero ? hero.abilities : []; }, get drops() { return drops; }, randomItem,
+    get fixes() { return fixes; },
     get messages() { return [showing && showing.text, ...waiting.map(message => message.text)].filter(Boolean); },
     say, alert, hint, corner, heightAt, distance: (a, b) => flat(place(a), place(b)),
     spawnEnemy: (typeKey, x, z) => spawnEnemy(typeKey, x, z, false), damageEnemy, damageHero, healHero, shieldHero, affect, has, giveItem, removeItem, discard, equip, unequip, useAbility, setTarget,
     addProp, remove: thing => thing && (thing.group || thing).removeFromParent(), ring: ringEffect, floatText,
     playMove: (move, once = true) => hero && play(hero, move, once),
   };
+  guard(api, "game", WRONG_GAME);
+  checkLists();
   return api;
 }
