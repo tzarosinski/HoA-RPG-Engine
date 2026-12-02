@@ -20,6 +20,18 @@
 
    THE ENGINE'S MANUAL (for you, and for the AI helping you)
    Lists it reads:  CONFIG  CLASSES  ENEMY_TYPES  SPAWNS  ITEMS  QUESTS
+   EVERY SETTING each list understands. These are the levers. Anything not named here is ignored.
+     CONFIG:      title  hillHeight  treeCount  rockCount  mapSize  skyColor  grassColor  lootChance  firstDrop (an item id)  bagSize
+                  energyPerSecond  healthPerSecond  restSeconds (calm time before health comes back)  heroRespawnSeconds  invertCameraY
+     CLASSES:     name  about  file  health  energy  speed  wears  palette  abilities
+     ENEMY_TYPES: name  model  size  tint  health  speed  damage  attackRange  attackEvery  wakeRange  leash  respawn  holds  drops
+                  inflicts (with seconds, burn)   pound: { every, warning, radius, damage }
+     SPAWNS:      [type, x, z]   The map runs from -mapSize/2 to +mapSize/2 each way.
+     ITEMS:       name  slot  damage  health  armor  hold  show  rarity  tint  grants  weight  bossOnly
+     QUESTS:      title  kill (an enemy type)  count  spawn: [type, x, z]  message.   Done in order, as many as you like.
+                  The only kind of quest is "defeat count of kill". Any other goal needs a rule.
+   NOT BUILT IN:  talking characters, dialogue boxes, shops, saving, quests that are not "defeat".
+                  Build those with rules and your own HTML, or say it cannot be done. Never invent an engine name.
    ABILITIES are built from TAGS. Mix 2 to 4. Main numbers: amount, range, cooldown, energy.
      Reach:    melee (hits the target now)   bolt (a ball flies to it)   area (everyone within range)   chain (jumps on to 2 more at half strength)
      Effect:   strike (damage)   heal   shield (soaks up damage)   empower (you deal +50% for a while)   cure (clears effects on you)
@@ -56,6 +68,8 @@
      game.alert(text, seconds)   game.hint(text)   game.giveItem(id)   game.removeItem(id)   game.equip(placeInBag)   game.unequip(slot)   game.addProp(name, x, z, scale)   game.remove(thing)
      game.distance(a, b)   game.heightAt(x, z)   game.ring(place, radius, color)   game.floatText(place, text, color)
      game.playMove(move)   game.keys   game.THREE   game.scene
+     game.quest ([which quest you are on, progress])   game.me (the chosen class)   game.abilities (on the hotbar now)
+     game.has(who, "burn")   game.setTarget(enemy)   game.useAbility(placeOnHotbar)   game.randomItem()
 
    GOING FURTHER: this page is yours, so you are not limited to the lists and rules.
      Add your own HTML and CSS. The engine's display uses  #hud  #heroFrame  #targetFrame  #corner  #message  #hotbar  .ability  #bag  #gearBox  #bagBox
