@@ -42,10 +42,10 @@ The engine draws the world and runs the fights. Your game is one short file that
 The starter game already contains this line. It only needs changing if you host your own copy of the engine.
 
 ```js
-import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.4/rpg-engine.js";
+import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.5/rpg-engine.js";
 ```
 
-`@v1.4` pins the version. Games built on an earlier version keep working unchanged, and they can move to `v1.4` by changing only this line.
+`@v1.5` pins the version. Games built on an earlier version keep working unchanged, and they can move to `v1.5` by changing only this line.
 
 ## Students just ask for a feature
 
@@ -172,17 +172,17 @@ Tools a rule can use:
 | Tool | What it does |
 |---|---|
 | `game.hero` | The hero: `.health`, `.energy`, `.lift`, `.alive`, `.group.position`, `.bag` (a list of item ids), `.gear` (what is worn in each slot) |
-| `game.enemies`, `game.target` | Every enemy, and the one currently targeted |
+| `game.enemies`, `game.target` | Every enemy, and the one currently targeted. An enemy has `.typeKey` (such as `"bones"`), `.type` (its row in `ENEMY_TYPES`), `.health` and `.group.position`. |
 | `game.time`, `game.defeated` | Seconds played, and enemies beaten |
 | `game.say(text, seconds)` | Show a message. Messages take turns, so one never hides another. |
 | `game.alert(text, seconds)`, `game.hint(text)` | Show a message right now, or a small note under it |
 | `game.corner(text)` | Replace the text in the top-right corner |
 | `game.spawnEnemy(type, x, z)` | Add an enemy |
 | `game.damageEnemy(enemy, amount)` | Hurt an enemy |
-| `game.damageHero(amount)`, `game.healHero(amount)` | Hurt or heal the hero |
+| `game.damageHero(amount)`, `game.healHero(amount)` | Hurt or heal the hero. `healHero` gives back how much it really healed (0 if the hero was already full). `game.hero.maxHealth` is the most health the hero can have. |
 | `game.shieldHero(amount, seconds)` | Give the hero a shield |
 | `game.affect(who, "stun", seconds)` | Put a status effect on an enemy or the hero |
-| `game.giveItem(id)` | Put an item in the bag |
+| `game.giveItem(id)` | Put an item in the bag. Gives `false` if the bag is full or the item does not exist. |
 | `game.removeItem(id)` | Take one of an item out of the bag. Gives `true` if there was one. |
 | `game.equip(placeInBag)`, `game.unequip(slot)` | Put an item on, or take one off |
 | `game.randomItem()` | Pick an item id the way a random drop would |
@@ -264,6 +264,7 @@ The AI helper cannot see or change the engine. A change to how enemies think, or
 
 ## Versions
 
+- **v1.5**: `game.giveItem` and `game.healHero` say whether they worked, `game.hero.maxHealth` is new, `game.floatText` takes a colour as a number or as text, guessed names on an enemy and unknown item or enemy ids are listed in the fix box, and the class picker sits above anything a page adds.
 - **v1.4**: wrong guesses by the AI (events, tools, settings) and mistakes in the page's code are listed on screen with a copy button, and quests can give a `reward`. Games written for earlier versions run unchanged.
 - **v1.3**: a ✕ in the bag to throw items away, the `"discard"` rule and `game.removeItem`, and tooltips that explain each ability from its tags. Games written for earlier versions run unchanged.
 - **v1.2**: items that grant an ability while worn, item rarity (common, rare, legendary) with weighted drops, tints, a gold chest and beam for legendary drops, and `"equip"` / `"unequip"` rules. Games written for v1.0 and v1.1 run unchanged.

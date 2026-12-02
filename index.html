@@ -37,7 +37,8 @@ addEventListener("error", event => {
         coins, score, timer, potion, shop, talking characters, dialogue boxes   ->  a MY OWN FEATURES block, driven by rules
      If a name is not in this manual it does not exist. Never invent an engine name, and never change the import line.
      If the student pastes a message from the game ("... is not an engine name", "... has a mistake"), fix exactly that.
-     Keep this manual and every existing block. Change only what was asked, and keep additions short: this file must stay small.
+     Keep this manual, every existing block and the comments above each list (they teach the student).
+     Change only what was asked, and keep additions short: this file must stay small.
      Afterwards, tell the student in one or two sentences which list, rule or block you changed.
 
    THE ENGINE'S MANUAL
@@ -85,10 +86,10 @@ addEventListener("error", event => {
      "fall" ()   "loot" (itemId)   "quest" (quest)   "ability" (ability, enemy)   "equip" (itemId, slot)   "unequip" (itemId, slot)
      "discard" (itemId: the player threw it away with the ✕ in the bag)
    An enemy (in "defeat", game.enemies, game.target) has:  .typeKey ("bones")   .type (its row in ENEMY_TYPES, so .type.name)   .health   .group.position
-   Tools:  game.hero (.health .energy .lift .alive .group.position   .bag = list of item ids   .gear = { weapon, offhand, head, back })   game.enemies   game.target   game.time   game.defeated
+   Tools:  game.hero (.health .maxHealth .energy .lift .alive .group.position   .bag = list of item ids   .gear = { weapon, offhand, head, back })   game.enemies   game.target   game.time   game.defeated
      game.say(text, seconds)   game.corner(text)   game.spawnEnemy(type, x, z)   game.damageEnemy(enemy, amount)
-     game.damageHero(amount)   game.healHero(amount)   game.shieldHero(amount, seconds)   game.affect(who, "stun", seconds)
-     game.alert(text, seconds)   game.hint(text)   game.giveItem(id)   game.removeItem(id)   game.equip(placeInBag)   game.unequip(slot)   game.addProp(name, x, z, scale)   game.remove(thing)
+     game.damageHero(amount)   game.healHero(amount) (shows the +number itself; gives back how much it healed, 0 if already full)   game.shieldHero(amount, seconds)   game.affect(who, "stun", seconds)
+     game.alert(text, seconds)   game.hint(text)   game.giveItem(id) (false if the bag is full)   game.removeItem(id)   game.equip(placeInBag)   game.unequip(slot)   game.addProp(name, x, z, scale)   game.remove(thing)
      game.distance(a, b)   game.heightAt(x, z)   game.ring(place, radius, color)   game.floatText(place, text, color)
      game.playMove(move)   game.keys   game.THREE   game.scene
      game.quest ([which quest you are on, progress])   game.me (the chosen class)   game.abilities (on the hotbar now)
@@ -103,7 +104,7 @@ addEventListener("error", event => {
      Add other libraries with a <script> tag in the head.
    ========================================================================== */
 
-import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.4/rpg-engine.js";
+import { startGame } from "https://cdn.jsdelivr.net/gh/tzarosinski/HoA-RPG-Engine@v1.5/rpg-engine.js";
 
 // The world.
 const CONFIG = {
