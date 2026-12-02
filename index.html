@@ -84,6 +84,7 @@ addEventListener("error", event => {
      "start" ()   "update" (seconds)   "key" (code, like "Space")   "defeat" (enemy)   "hurt" (amount)
      "fall" ()   "loot" (itemId)   "quest" (quest)   "ability" (ability, enemy)   "equip" (itemId, slot)   "unequip" (itemId, slot)
      "discard" (itemId: the player threw it away with the ✕ in the bag)
+   An enemy (in "defeat", game.enemies, game.target) has:  .typeKey ("bones")   .type (its row in ENEMY_TYPES, so .type.name)   .health   .group.position
    Tools:  game.hero (.health .energy .lift .alive .group.position   .bag = list of item ids   .gear = { weapon, offhand, head, back })   game.enemies   game.target   game.time   game.defeated
      game.say(text, seconds)   game.corner(text)   game.spawnEnemy(type, x, z)   game.damageEnemy(enemy, amount)
      game.damageHero(amount)   game.healHero(amount)   game.shieldHero(amount, seconds)   game.affect(who, "stun", seconds)
@@ -95,6 +96,8 @@ addEventListener("error", event => {
 
    YOUR OWN FEATURES: this page is yours, so you are not limited to the lists and rules.
      Your own HTML needs  position: fixed  and a z-index above 5 to sit over the game.
+     Taken:  top left = hero bars, top centre = target, top right = quest text, bottom centre = hotbar, bottom right = bag.
+     Free:   under the quest text (top: 44px; right: 14px), the bottom left corner, and the middle of the screen for pop-ups.
      The engine's display uses  #hud  #heroFrame  #targetFrame  #corner  #message  #hotbar  .ability  #bag  #gearBox  #bagBox
      Add your own 3D objects with game.THREE and game.scene. Change game.hero.group or game.scene.background.
      Add other libraries with a <script> tag in the head.
